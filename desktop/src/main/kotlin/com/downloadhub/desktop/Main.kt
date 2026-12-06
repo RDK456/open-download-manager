@@ -557,6 +557,10 @@ fun main(args: Array<String>) {
                     // could only carry a `.torrent` off disk, which meant a magnet from
                     // the browser had nowhere to go and was queued unseen.
                     LaunchedEffect(Unit) {
+                        controller.onVideoNeedsPicker = { link ->
+                            youTubePrefill = link
+                            showWindow()
+                        }
                         controller.onDownloadNeedsReview = { link ->
                             val pending = PendingDownload.forLink(link)
                             if (pending == null) {

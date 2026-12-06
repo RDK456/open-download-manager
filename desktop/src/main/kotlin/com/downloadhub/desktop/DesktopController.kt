@@ -341,12 +341,19 @@ class DesktopController(
      * folder chosen, and no chance to say no. Every route in - a paste, a drop, Explorer,
      * a second copy, the browser extension - now comes through here.
      *
-     * Null until the window has composed. Everything queued before then falls back to
-     * adding directly, so the worst case is the old behaviour rather than a lost
-     * download.
+     * Null until the window has composed. Links arriving before then wait in [early]
+     * and are shown once it is set.
      */
+    /** Links that arrive while the app is still starting (it was closed): shown in the window once it is up. */
+    private val early = java.util.Collections.synchronizedList(mutableListOf<CaptureRequest>())
+
     @Volatile
     var onDownloadNeedsReview: ((String) -> Unit)? = null
+        set(value) {
+            field = value
+            if (value != null) synchronized(early) { early.toList().also { early.clear() } }.forEach { acceptCapturedLink(it) }
+        }
+    var onVideoNeedsPicker: ((String) -> Unit)? = null
 
     /**
      * The current settings.
@@ -761,14 +768,22 @@ class DesktopController(
         request.referer?.takeIf { it.isNotBlank() }?.let { capturedReferers[request.url] = it }
         request.cookies?.takeIf { it.isNotBlank() }?.let { capturedCookies[request.url] = it }
         val review = onDownloadNeedsReview
+        if (review == null && !direct) {
+            early += request
+            return
+        }
         // Everything the extension sends is shown in the pre-download window first. Only a
         // quality already picked by an older extension build counts as the answer.
-        if (review != null && !request.chosen && !direct) {
+        // A page for yt-dlp goes to the video section, where name, size and qualities are listed.
+        if (request.stream && !direct) {
+            onVideoNeedsPicker?.let { it(request.url); return }
+        }
+        // The built-in browser always asks for the window, even with a quality picked in its menu.
+        if (review != null && (!request.chosen || request.review) && !direct) {
             review(request.url)
             return
         }
-        // Straight into the queue: the setting asks for it, or the window is not up yet
-        // and a link that arrives in the first moments must not be lost.
+        // Straight into the queue only for a direct request from the app itself.
         val name = request.fileName?.takeIf { it.isNotBlank() }
             ?: com.downloadhub.core.LinkParser.fileNameFrom(request.url)
         addDownload(

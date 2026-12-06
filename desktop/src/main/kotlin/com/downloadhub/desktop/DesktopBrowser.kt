@@ -457,7 +457,8 @@ internal object BrowserSession {
         measure(tab)
     }
 
-    fun queue(tab: PageTab, file: PageFile, height: Int?, audioOnly: Boolean = false, review: Boolean = false) {
+    // The pre-download window opens for every download, whatever the row asked for.
+    fun queue(tab: PageTab, file: PageFile, height: Int?, audioOnly: Boolean = false) {
         scope.launch {
             // Incognito cookies live in memory only, out of reach of the cookie reader.
             val cookies = if (tab.incognito) "" else cookiesFor(file.url)
@@ -468,14 +469,14 @@ internal object BrowserSession {
                     referer = (file.referer ?: tab.url).takeIf { it.startsWith("http") },
                     fileName = name,
                     cookies = cookies,
-                    review = review,
+                    review = true,
                     audioOnly = audioOnly,
                     height = height,
                     stream = file.kind == "stream"
                 ),
-                !review
+                false
             )
-            notice = if (review) "Opening the download window…" else "Added to downloads"
+            notice = "Opening the download window…"
         }
     }
 
@@ -702,7 +703,7 @@ private fun BrowserBody() = with(BrowserSession) {
             }
         }
         AnimatedVisibility(showFiles && screen == BrowserScreen.PAGE && !tab.home, enter = expandVertically(), exit = shrinkVertically()) {
-            FilesPanel(tab, onDownload = { file, height, audio, review -> queue(tab, file, height, audio, review) }, onClose = { showFiles = false })
+            FilesPanel(tab, onDownload = { file, height, audio, _ -> queue(tab, file, height, audio) }, onClose = { showFiles = false })
         }
         FilesBar(tab, showFiles) { showFiles = !showFiles; if (showFiles) { scan(tab); measure(tab) } }
     }

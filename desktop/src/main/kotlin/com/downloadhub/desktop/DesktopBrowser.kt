@@ -470,7 +470,8 @@ internal object BrowserSession {
                     cookies = cookies,
                     review = review,
                     audioOnly = audioOnly,
-                    height = height
+                    height = height,
+                    stream = file.kind == "stream"
                 ),
                 !review
             )
@@ -976,15 +977,18 @@ private fun FilesPanel(tab: PageTab, onDownload: (PageFile, Int?, Boolean, Boole
             )
         }
         LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // Only a video site's page can be read for qualities; any other page would be saved as HTML.
-            if (VideoSites.isVideoPage(tab.url) && filter == "all") {
+            // yt-dlp reads far more sites than we list, so every web page gets the offer.
+            // Only a known video page has qualities to review; any other goes straight to yt-dlp.
+            if (tab.url.startsWith("http") && filter == "all") {
+                val known = VideoSites.isVideoPage(tab.url)
                 item(key = "page") {
                     FileRow(
                         file = PageFile(tab.url, "stream", tab.url).also { it.thumb = tab.poster },
                         title = "Best quality from this page",
-                        detail = (tab.title.ifBlank { shownAddress(tab.url) }) + " · the app reads the page and offers every quality",
+                        detail = tab.title.ifBlank { shownAddress(tab.url) } +
+                            if (known) " · the app reads the page and offers every quality" else " · the app reads the page and picks its sharpest video",
                         highlight = true,
-                        onDownload = { _, _ -> onDownload(PageFile(tab.url, "stream", tab.url), null, false, true) }
+                        onDownload = { _, _ -> onDownload(PageFile(tab.url, "stream", tab.url), null, false, known) }
                     )
                 }
             }

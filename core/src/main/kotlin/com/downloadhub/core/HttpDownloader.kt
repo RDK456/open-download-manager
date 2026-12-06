@@ -93,6 +93,10 @@ class HttpDownloader(
                     throw IOException("Server returned HTTP $responseCode")
                 }
 
+                if (existing == 0L && isWebPage(connection.contentType, connection.getHeaderField("Content-Disposition"), item.url, item.fileName)) {
+                    throw WebPageException()
+                }
+
                 val responseEtag = connection.getHeaderField("ETag")
                 val responseLastModified = connection.getHeaderField("Last-Modified")
                 val responseMime = connection.contentType?.substringBefore(';')?.trim()
@@ -347,6 +351,8 @@ class HttpDownloader(
         val connection = open(item, "bytes=0-0")
         return try {
             if (connection.responseCode != HttpURLConnection.HTTP_PARTIAL) return null
+            // Left to the single-stream path, which reports it.
+            if (isWebPage(connection.contentType, connection.getHeaderField("Content-Disposition"), item.url, item.fileName)) return null
             val total = parseUnsatisfiedTotal(connection.getHeaderField("Content-Range"))?.takeIf { it > 0 }
                 ?: return null
             val now = System.currentTimeMillis()
@@ -481,4 +487,16 @@ class HttpDownloader(
         /** Dropped connections one segment survives before the download fails. */
         const val SEGMENT_RETRIES = 4
     }
+}
+
+/** The address answered with a web page: the app hands the row to yt-dlp rather than save the page. */
+class WebPageException : IOException("This link is a web page, not a file")
+
+/** A page nobody asked for: not an attachment, and neither the link nor the row's name says .html. */
+internal fun isWebPage(contentType: String?, disposition: String?, url: String, fileName: String): Boolean {
+    val mime = contentType.orEmpty().substringBefore(';').trim().lowercase()
+    if (mime != "text/html" && mime != "application/xhtml+xml") return false
+    if (disposition.orEmpty().trim().startsWith("attachment", true)) return false
+    val wanted = Regex("""\.(x?html?|mht)$""", RegexOption.IGNORE_CASE)
+    return !wanted.containsMatchIn(url.substringBefore('?').substringBefore('#')) && !wanted.containsMatchIn(fileName)
 }

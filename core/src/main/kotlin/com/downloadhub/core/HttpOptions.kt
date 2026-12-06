@@ -66,6 +66,18 @@ data class ProxySetting(
     val host: String = "",
     val port: Int = 0
 ) {
+    /** yt-dlp's `--proxy` value: null leaves it to the system, blank means connect directly. */
+    fun ytDlpArg(): String? = when (type) {
+        ProxyType.SYSTEM -> null
+        ProxyType.NONE -> ""
+        // socks5h: the proxy looks names up too.
+        ProxyType.HTTP, ProxyType.SOCKS -> if (host.isBlank() || port !in 1..65535) "" else {
+            val scheme = if (type == ProxyType.HTTP) "http" else "socks5h"
+            val name = host.trim().let { if (':' in it && !it.startsWith("[")) "[$it]" else it }
+            "$scheme://$name:$port"
+        }
+    }
+
     /**
      * The proxy to open connections through. Null means "whatever the system's proxy
      * selector says", which is how the Windows setting is followed.

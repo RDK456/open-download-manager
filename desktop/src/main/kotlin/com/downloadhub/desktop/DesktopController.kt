@@ -273,13 +273,14 @@ class DesktopController(
     private val settingsState = MutableStateFlow(DesktopSettings.load())
     private val area = DesktopWorkArea { settingsState.value }
     private val tools = YtDlpTools()
-    private val ytdlp = YtDlpEngine(tools)
+    private val ytdlp: YtDlpEngine = YtDlpEngine(tools) { settingsState.value.proxySetting().ytDlpArg() }
 
-    private val engine = DownloadEngine(
+    private val engine: DownloadEngine = DownloadEngine(
         store = store,
         area = area,
         settingsState = settingsState,
-        onChange = ::refresh
+        onChange = ::refresh,
+        onWebPage = { id -> scope.launch(Dispatchers.IO) { runYtDlp(id) } }
     )
 
     private val torrents = DesktopTorrentEngine(
@@ -754,6 +755,8 @@ class DesktopController(
     /** A file picked in the built-in browser; [direct] skips the Add Download window. */
     fun queueFromBrowser(request: CaptureRequest, direct: Boolean) = acceptCapturedLink(request, direct)
 
+    suspend fun ytDlpReads(url: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) { ytdlp.reads(url) }
+
     private fun acceptCapturedLink(request: CaptureRequest, direct: Boolean = false) {
         request.referer?.takeIf { it.isNotBlank() }?.let { capturedReferers[request.url] = it }
         request.cookies?.takeIf { it.isNotBlank() }?.let { capturedCookies[request.url] = it }
@@ -774,7 +777,8 @@ class DesktopController(
             format = "m4a",
             height = request.height,
             playlist = false,
-            preferredName = name
+            preferredName = name,
+            asStream = request.stream
         )
     }
 
@@ -1440,15 +1444,15 @@ class DesktopController(
         },
         fetchYouTubeListing = { url, done ->
             scope.launch(Dispatchers.IO) {
-                done(
-                    runCatching { ytdlp.fetchPlaylist(url) }.getOrElse { failed ->
+                val fetched = runCatching { ytdlp.fetchPlaylist(url) }.getOrElse { failed ->
                         YtDlpEngine.PlaylistFetch(
                             "", emptyList(), false,
                             "Could not read that link" +
                                 (failed.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty())
                         )
                     }
-                )
+                val standIn = fetched.error?.let { com.downloadhub.core.MediaHelpers.standIn(url) }
+                done(if (standIn == null) fetched else YtDlpEngine.PlaylistFetch(standIn.title, listOf(standIn), true, null))
             }
         },
         queueYouTubeEntries = ::queueYouTubeEntries,
@@ -1705,7 +1709,9 @@ class DesktopController(
             streamAudioFormatId = choice.audio?.formatId,
             // Known now, from the row that was tapped - which is what makes the
             // size column and the progress bar right from the first second.
-            totalBytes = choice.totalBytes
+            totalBytes = choice.totalBytes,
+            // As above: any other site's page would be saved as the file.
+            asStream = true
         )
     }
 
@@ -1741,7 +1747,9 @@ class DesktopController(
                 // The batch's total is only known once a quality is chosen, and it
                 // is chosen after queueing. Zero leaves the row's bar honest rather
                 // than moving against a total nobody stated.
-                totalBytes = 0L
+                totalBytes = 0L,
+                // yt-dlp listed it, so yt-dlp fetches it, whatever the site.
+                asStream = true
             )
             queued++
         }
@@ -1788,7 +1796,9 @@ class DesktopController(
          * from the first second. Without it the total stayed zero, so the bar could
          * not move and the row read "Connecting" for the whole download.
          */
-        totalBytes: Long = 0L
+        totalBytes: Long = 0L,
+        /** The link is a page yt-dlp has to read, even on a site we do not list. */
+        asStream: Boolean = false
     ) {
         val trimmed = link.trim()
         if (trimmed.isEmpty()) return
@@ -1797,7 +1807,7 @@ class DesktopController(
             ?: trimmed.takeIf { LinkParser.sourceFor(it) == DownloadSource.TORRENT }
                 ?.let { File(it) }
                 ?.takeIf { it.isFile }
-        val source = LinkParser.sourceFor(trimmed)
+        val source = if (asStream) DownloadSource.YOUTUBE else LinkParser.sourceFor(trimmed)
 
         // Anything that is not a link, a magnet or a file on this machine cannot be
         // downloaded. Queued anyway it sits in the list and then fails with "no protocol:
@@ -1993,6 +2003,9 @@ class DesktopController(
         }
     }
 
+    private fun stillWanted(id: String): Boolean =
+        store.get(id)?.status.let { it == DownloadStatus.RESOLVING || it == DownloadStatus.RUNNING }
+
     private suspend fun runYtDlpOnce(id: String) {
         val item = store.get(id) ?: return
         store.update(id) { it.copy(status = DownloadStatus.RESOLVING) }
@@ -2019,8 +2032,7 @@ class DesktopController(
         // for this download's result.
         jobDir.listFiles()?.filterNot { it.name.endsWith(".part") || it.name.endsWith(".ytdl") }
             ?.forEach { it.deleteRecursively() }
-        val result = ytdlp.download(
-            YtDlpRequest(
+        var request = YtDlpRequest(
                 url = item.url,
                 audioOnly = item.audioFormat != null,
                 audioFormat = item.audioFormat ?: "m4a",
@@ -2030,9 +2042,8 @@ class DesktopController(
                 audioFormatId = item.streamAudioFormatId,
                 headers = item.requestHeaders +
                     (item.cookies.takeIf { it.isNotBlank() }?.let { mapOf("Cookie" to it) } ?: emptyMap())
-            ),
-            targetDir = jobDir
-        ) { percent, _ ->
+        )
+        val progress: (Int, String) -> Unit = { percent, _ ->
             scope.launch {
                 store.update(id) { current ->
                     // A progress line can still be in flight when the job finishes.
@@ -2057,13 +2068,39 @@ class DesktopController(
             }
         }
 
+        var result = ytdlp.download(request, jobDir, progress)
+        var viaHelper = false
+        // The third-party lookups, one after another, only for a post yt-dlp could not read - and
+        // not for a row paused or removed while it ran.
+        val failed = !result.success || result.producedFiles.isEmpty()
+        if (failed && !item.playlist && com.downloadhub.core.MediaHelpers.supports(item.url) && stillWanted(id)) {
+            val audioOnly = request.audioOnly
+            com.downloadhub.core.MediaHelpers.tryEach(item.url, audioOnly) { media ->
+                if (!stillWanted(id)) return@tryEach true
+                jobDir.deleteRecursively()
+                // The helper's address gets none of the site's cookies or headers.
+                request = request.copy(
+                    url = media, maxHeight = null, videoFormatId = null, audioFormatId = null, headers = emptyMap()
+                )
+                val next = ytdlp.download(request, jobDir, progress)
+                val worked = next.success && next.producedFiles.isNotEmpty()
+                if (worked) {
+                    result = next
+                    viaHelper = true
+                }
+                worked
+            }
+        }
+
         if (result.success && result.producedFiles.isNotEmpty()) {
             val first = result.producedFiles.first()
             // Read the size before publishing. publishFile renames the file, so
             // afterwards first.length() is 0 and the row would show a finished
             // 32 MB video as zero bytes.
             val size = first.length()
-            val published = area.publishFile(first, first.name, null, item.category)
+            // A helper's address names the file with a hash; the row's own name is better.
+            val name = if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, first.name) else first.name
+            val published = area.publishFile(first, name, null, item.category)
             result.producedFiles.filter { it != first }.forEach { it.delete() }
             store.update(id) {
                 it.copy(

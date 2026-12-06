@@ -20,15 +20,27 @@ object VideoSites {
         "b23.tv", "nicovideo.jp", "soundcloud.com", "bandcamp.com", "mixcloud.com", "vk.com",
         "ok.ru", "rutube.ru", "coub.com", "imgur.com", "9gag.com", "ted.com", "archive.org",
         "bitchute.com", "weibo.com", "douyin.com", "kuaishou.com", "likee.video", "triller.co",
-        "loom.com", "vidio.com", "bbc.co.uk", "cnn.com", "pbs.org", "arte.tv"
+        "loom.com", "vidio.com", "bbc.co.uk", "cnn.com", "pbs.org", "arte.tv",
+        // Only sites whose pages are mostly media; any other page can still be sent to yt-dlp from the browser.
+        "xiaohongshu.com", "ixigua.com", "youku.com", "huya.com", "aparat.com", "chzzk.naver.com",
+        "sooplive.co.kr", "dlive.tv", "picarto.tv", "medal.tv", "livestreamfails.com", "newgrounds.com",
+        "audiomack.com", "audius.co", "hearthis.at", "spreaker.com", "bandlab.com", "clyp.it",
+        "vocaroo.com", "voca.ro", "capcut.com", "vidyard.com", "wistia.com", "gab.com", "truthsocial.com", "minds.com",
+        "pornhub.com", "pornhub.net", "pornhub.org"
     )
 
     /** A path ending in a file type is the file itself (i.redd.it/x.jpg), not a page. */
     private val FILE_PATH = Regex("""\.[a-z0-9]{2,8}$""")
 
+    /** Endings a web page has, so not a file: facebook.com/story.php?... is a post. */
+    private val PAGE_PATH = Regex("""\.(php|html?|aspx?|jsp|cgi)$""")
+
     /** Paths that are one post or video, not a feed or a profile. */
     private val POST_PATHS: Map<String, Regex> = mapOf(
         "youtube.com" to Regex("""^/(watch\b|shorts/[\w-]+|live/[\w-]+|embed/[\w-]+)"""),
+        "pornhub.com" to Regex("""^/(view_video\.php|embed/\w+)"""),
+        "pornhub.net" to Regex("""^/(view_video\.php|embed/\w+)"""),
+        "pornhub.org" to Regex("""^/(view_video\.php|embed/\w+)"""),
         "youtu.be" to Regex("""^/[\w-]{6,}"""),
         "x.com" to Regex("""^/[^/]+/status/\d+"""),
         "twitter.com" to Regex("""^/[^/]+/status/\d+"""),
@@ -37,7 +49,7 @@ object VideoSites {
         "redd.it" to Regex("""^/\w+"""),
         "vimeo.com" to Regex("""^/(?:[^/]+/)*\d{5,}"""),
         "tiktok.com" to Regex("""^/(@[^/]+/(video|photo)/\d+|t/\w+|\w{6,}/?$)"""),
-        "facebook.com" to Regex("""^/(watch|reel|share/[rv]|[^/]+/videos)/?"""),
+        "facebook.com" to Regex("""^/(watch|reel|share/[rv]|[^/]+/videos|video\.php|story\.php|permalink\.php)/?"""),
         "fb.watch" to Regex("""^/\w+"""),
         "threads.net" to Regex("""^/@[^/]+/post/[\w-]+"""),
         "threads.com" to Regex("""^/@[^/]+/post/[\w-]+"""),
@@ -80,7 +92,7 @@ object VideoSites {
     fun isVideoSite(link: String): Boolean {
         if (hostOf(link) == null) return false
         val path = runCatching { URI(link.trim()).rawPath }.getOrNull().orEmpty().lowercase(Locale.US)
-        return !FILE_PATH.containsMatchIn(path)
+        return !FILE_PATH.containsMatchIn(path) || PAGE_PATH.containsMatchIn(path)
     }
 
     /**

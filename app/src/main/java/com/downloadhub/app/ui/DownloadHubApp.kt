@@ -329,6 +329,10 @@ fun DownloadHubApp(
                     is DownloadEvent.Message -> snackbarHostState.showSnackbar(event.text)
                     is DownloadEvent.OpenPlayer -> navigate(AppDestination.PLAYER)
                     is DownloadEvent.Browse -> com.downloadhub.app.ui.browser.BrowserActivity.open(context, event.url)
+                    is DownloadEvent.PickVideo -> {
+                        viewModel.setYouTubePrefill(event.url)
+                        navigate(AppDestination.YOUTUBE)
+                    }
                     is DownloadEvent.Deleted -> {
                         val result = snackbarHostState.showSnackbar(
                             message = event.text,

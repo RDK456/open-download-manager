@@ -32,7 +32,9 @@ class DownloadEngine(
     private val store: DesktopStore,
     private val area: DesktopWorkArea,
     private val settingsState: StateFlow<DesktopSettings>,
-    private val onChange: () -> Unit
+    private val onChange: () -> Unit,
+    /** A row turned out to be a web page and is now a yt-dlp one: start it. */
+    private val onWebPage: (String) -> Unit = {}
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val slots = Mutex()
@@ -270,6 +272,17 @@ class DownloadEngine(
             } catch (error: Throwable) {
                 if (error !is kotlinx.coroutines.CancellationException) {
                     val reason = error.message ?: error::class.simpleName
+                    // A row with spare links tries those first.
+                    if (error is com.downloadhub.core.WebPageException && store.get(id)?.mirrors.isNullOrEmpty()) {
+                        store.update(id) {
+                            it.copy(
+                                source = DownloadSource.YOUTUBE, status = DownloadStatus.QUEUED,
+                                category = com.downloadhub.core.DownloadCategory.VIDEO
+                            )
+                        }
+                        onWebPage(id)
+                        return@launch
+                    }
                     // Another link for the same file, if one was added: swap and go again.
                     val spare = store.get(id)
                     if (spare != null && spare.mirrors.isNotEmpty() && (mirrorHops[id] ?: 0) < spare.mirrors.size) {

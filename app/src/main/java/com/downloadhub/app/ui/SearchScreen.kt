@@ -52,6 +52,7 @@ import com.downloadhub.core.defaultSearchSources
 import com.downloadhub.core.moreSearchSources
 import com.downloadhub.core.isSearchable
 import com.downloadhub.core.searchSources
+import com.downloadhub.core.videoSearchSources
 import com.downloadhub.core.SearchFilter
 import com.downloadhub.core.SearchSourceCount
 import com.downloadhub.core.sortSearchResults
@@ -162,7 +163,7 @@ fun SearchScreen(
     val busy = state.busy
     val message = state.message
     val scope = rememberCoroutineScope()
-    val sources = remember(extraSources) { defaultSearchSources() + moreSearchSources() + extraSources }
+    val sources = remember(extraSources) { defaultSearchSources() + moreSearchSources() + videoSearchSources() + extraSources }
 
     fun run() {
         val trimmed = state.query.trim()

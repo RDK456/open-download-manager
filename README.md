@@ -45,6 +45,7 @@ YouTube, torrents and streams in a single queue — with browser extensions for 
 
 **Video, audio and torrents**
 - **YouTube** — videos, whole playlists, albums and channels; pick the quality or save audio as M4A, MP3, Opus or WAV.
+- **Many more sites** — paste a video page from any site yt-dlp reads and pick the quality; for some social posts it cannot read, third-party lookup services are tried ([privacy](PRIVACY.md)).
 - **Stream grabber** — HLS (`.m3u8`) and DASH (`.mpd`) streams are merged into one file (DRM-protected streams are refused).
 - **Torrents** — magnet links and `.torrent` files, file selection, and **Play now** to watch while downloading.
 - **Internet Archive** — browse all of archive.org and download a whole item in one click.

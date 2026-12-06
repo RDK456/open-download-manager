@@ -221,7 +221,7 @@ fun AddDownloadSheet(
                 // handling across two places and hid options the tab shows, so the
                 // sheet hands the link over instead of downloading from it.
                 Text(
-                    "YouTube links open in the YouTube tab, where every quality " +
+                    "Video links open in the YouTube tab, where every quality " +
                         "and format the video offers is listed to choose from.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

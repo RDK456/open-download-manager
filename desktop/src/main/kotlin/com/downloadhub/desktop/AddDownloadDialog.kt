@@ -97,7 +97,10 @@ fun NewDownloadDialog(
     /** Several links, or a numbered range like `file[01-20].jpg`: queued together. */
     onBatch: (List<String>) -> Unit = {},
     /** The link is a web page: list the files on it instead of saving the page. */
-    onPage: (String) -> Unit = {}
+    onPage: (String) -> Unit = {},
+    /** Whether yt-dlp has an extractor for a page, and what to do with one that it has. */
+    reads: suspend (String) -> Boolean = { false },
+    onVideo: (String) -> Unit = {}
 ) {
     // Starts with a link already on the clipboard, as AB Download Manager does: the usual
     // way to get here is having just copied one.
@@ -120,7 +123,11 @@ fun NewDownloadDialog(
         } else if (!pending.isTorrent && LinkParser.sourceFor(pending.link) == com.downloadhub.core.DownloadSource.HTTP) {
             checking = true
             scope.launch {
-                if (com.downloadhub.core.PageScanner().isPage(pending.link)) onPage(pending.link) else onSubmit(pending)
+                when {
+                    !com.downloadhub.core.PageScanner().isPage(pending.link) -> onSubmit(pending)
+                    reads(pending.link) -> onVideo(pending.link)
+                    else -> onPage(pending.link)
+                }
             }
         } else {
             onSubmit(pending)

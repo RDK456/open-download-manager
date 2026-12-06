@@ -356,6 +356,15 @@ class DownloadService : Service() {
     private suspend fun handleFailure(item: DownloadEntity, error: Throwable) {
         val settings = app.container.settings.currentDownloadSettings()
         val message = error.message?.takeIf { it.isNotBlank() }?.take(500) ?: "Download failed"
+        if (error is com.downloadhub.core.WebPageException) {
+            // A pause or delete in the meantime wins.
+            if (dao.getById(item.id)?.status != DownloadStatus.RUNNING) return
+            dao.handToYtDlp(item.id, System.currentTimeMillis())
+            dao.setStatus(item.id, DownloadStatus.QUEUED, null, System.currentTimeMillis())
+            delay(RETRY_DELAY_MILLIS)
+            enqueue(item.id)
+            return
+        }
         if (item.source == DownloadSource.HTTP && com.downloadhub.core.LinkRefresh.looksExpired(message) && refreshed.add(item.id)) {
             // Once per download: ask the page it came from for a fresh link.
             val current = dao.getById(item.id) ?: return

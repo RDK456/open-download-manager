@@ -593,8 +593,6 @@ private fun FoundSheet(
     // Biggest first; the sharper one wins when the size is the same or unknown.
     val rows = (if (hidden == 0) ofKind else ofKind.filterNot { BrowserRules.isSmall(it.kind, it.size) })
         .sortedWith(compareByDescending<FoundFile> { it.size }.thenByDescending { it.height })
-    val hasVideo = tab.found.any { it.kind == "video" || it.kind == "stream" } ||
-        com.downloadhub.core.VideoSites.isVideoPage(tab.url)
 
     fun toggle(file: FoundFile) {
         if (file.url in picked) picked.remove(file.url)
@@ -621,7 +619,8 @@ private fun FoundSheet(
                 }
             }
             LazyColumn(Modifier.heightIn(max = 460.dp)) {
-                if (hasVideo && tab.url.startsWith("http") && !selecting) {
+                // yt-dlp reads far more sites than we can list, so every web page gets the offer.
+                if (tab.url.startsWith("http") && !selecting) {
                     item(key = "page") {
                         Surface(
                             onClick = { onStart(listOf(FoundFile(tab.url, "stream", referer = tab.url))) },

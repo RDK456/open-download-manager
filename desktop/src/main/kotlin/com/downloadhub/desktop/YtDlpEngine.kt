@@ -395,7 +395,15 @@ data class YtDlpResult(
  * file without guessing what yt-dlp named it. Progress is read from yt-dlp's own
  * machine-readable output rather than scraped from the terminal.
  */
-class YtDlpEngine(private val tools: YtDlpTools) {
+class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String? = { null }) {
+
+    /** Every yt-dlp run goes through the proxy chosen in Settings; ffmpeg runs are left alone. */
+    private fun withProxy(command: List<String>): List<String> {
+        val chosen = proxy()
+        if (chosen == null || command.firstOrNull() != tools.ytDlp.absolutePath) return command
+        return listOf(command.first(), "--proxy", chosen) + command.drop(1)
+    }
+
 
     fun probe(url: String): YtDlpResult {
         if (!tools.available) {
@@ -680,6 +688,18 @@ class YtDlpEngine(private val tools: YtDlpTools) {
         return downloadChoice(url, com.downloadhub.core.StreamChoice(single, null), targetDir, onProgress = onProgress)
     }
 
+    /**
+     * Whether a yt-dlp extractor reads this page - any of them, so no site list
+     * has to be kept here. The generic one is left out: it would claim any page with a player.
+     */
+    fun reads(url: String): Boolean = tools.available && run(
+        listOf(
+            tools.ytDlp.absolutePath, "--use-extractors", "default,-generic", "--flat-playlist",
+            "--simulate", "--no-warnings", "--socket-timeout", "15", "--extractor-retries", "1", "--", url
+        ),
+        timeoutMinutes = 1
+    ).first == 0
+
     /** `--add-header` for each header, plus an Origin matching the Referer when none is given. */
     private fun headerArgs(headers: Map<String, String>): List<String> {
         val clean = headers.filter { (k, v) -> k.isNotBlank() && v.none { it == '\n' || it == '\r' } && k.none { it == '\n' || it == '\r' } }
@@ -705,7 +725,7 @@ class YtDlpEngine(private val tools: YtDlpTools) {
      * are released instead of held for ever.
      */
     private fun runStreaming(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
-        val process = ProcessBuilder(args).redirectErrorStream(true).start()
+        val process = ProcessBuilder(withProxy(args)).redirectErrorStream(true).start()
         val progressRegex = Regex("\\[download\\]\\s+([0-9.]+)%")
         val tail = StringBuilder()
         val lastActivity = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
@@ -931,7 +951,7 @@ class YtDlpEngine(private val tools: YtDlpTools) {
      */
     internal fun run(command: List<String>, timeoutMinutes: Long): Pair<Int, String> {
         return runCatching {
-            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val process = ProcessBuilder(withProxy(command)).redirectErrorStream(true).start()
             val output = StringBuilder()
             val reader = Thread({
                 runCatching {

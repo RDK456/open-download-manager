@@ -18,6 +18,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -92,6 +93,13 @@ class YoutubeDownloader(
      */
     suspend fun latestStableVersion(): String? = YtDlpUpdateChecker().latestStableVersion()
 
+    /** The proxy chosen in Settings, for every yt-dlp request. */
+    private suspend fun proxyArg(): String? = settings.currentAdvanced().proxy.ytDlpArg()
+
+    private fun YoutubeDLRequest.addProxy(proxy: String?) {
+        proxy?.let { addOption("--proxy", it) }
+    }
+
     /**
      * Lists what a pasted link holds: a playlist, album, channel, or one video.
      *
@@ -104,7 +112,9 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
+            val proxy = proxyArg()
             val request = YoutubeDLRequest(url).apply {
+                addProxy(proxy)
                 addOption("--dump-single-json")
                 addOption("--flat-playlist")
                 addOption("--no-warnings")
@@ -132,6 +142,31 @@ class YoutubeDownloader(
     }
 
     /**
+     * Whether a yt-dlp extractor reads this page - any of them, so no site list
+     * has to be kept here. The generic one is left out: it would claim any page with a player.
+     */
+    suspend fun reads(url: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            ensureInitialized()
+            val proxy = proxyArg()
+            val request = YoutubeDLRequest(url).apply {
+                addProxy(proxy)
+                addOption("--use-extractors", "default,-generic")
+                addOption("--flat-playlist")
+                addOption("--simulate")
+                addOption("--socket-timeout", "15")
+                addOption("--extractor-retries", "1")
+            }
+            YoutubeDL.getInstance().execute(request, null, null)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
      * What a link actually offers, for the quality picker.
      *
      * Runs the same extraction the download will run, but stops at the format list:
@@ -144,7 +179,8 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
-            val info = YoutubeDL.getInstance().getInfo(url)
+            val proxy = proxyArg()
+            val info = YoutubeDL.getInstance().getInfo(YoutubeDLRequest(url).apply { addProxy(proxy) })
             val title = info.title?.takeIf { it.isNotBlank() }
                 ?: info.fulltitle?.takeIf { it.isNotBlank() }.orEmpty()
             val all = com.downloadhub.core.fillUnknownSizes(com.downloadhub.core.tidyFormats(info.formats.orEmpty().mapNotNull { it.toStreamFormat(info.duration.toLong().takeIf { d -> d > 0 }) }))
@@ -194,8 +230,51 @@ class YoutubeDownloader(
     suspend fun download(item: DownloadEntity, serviceScope: CoroutineScope) = withContext(Dispatchers.IO) {
         updateYtDlpIfNeeded()
         ensureInitialized()
+        try {
+            fetch(item, serviceScope)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (cancelled: YoutubeDL.CanceledException) {
+            throw CancellationException("YouTube download paused", cancelled)
+        } catch (interrupted: InterruptedException) {
+            throw CancellationException("YouTube download paused", interrupted)
+        } catch (failure: Exception) {
+            if (!com.downloadhub.core.MediaHelpers.supports(item.url)) throw failure
+            val audio = item.quality == MediaQuality.AUDIO.value || item.category == DownloadCategory.AUDIO
+            val worked = com.downloadhub.core.MediaHelpers.tryEach(item.url, audio) { media ->
+                // Another address: nothing half-written for the last one may be continued.
+                storage.workDirectory(item.id).deleteRecursively()
+                try {
+                    // The helper's address gets none of the site's cookies, headers or login.
+                    fetch(
+                        item.copy(
+                            url = media, userAgent = null, requestHeaders = null, cookies = null,
+                            username = null, password = null, streamFormatId = null, streamAudioFormatId = null,
+                            quality = item.quality.takeIf { audio }
+                        ),
+                        serviceScope,
+                        viaHelper = true
+                    )
+                    true
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (cancelled: YoutubeDL.CanceledException) {
+                    throw CancellationException("YouTube download paused", cancelled)
+                } catch (interrupted: InterruptedException) {
+                    throw CancellationException("YouTube download paused", interrupted)
+                } catch (next: Exception) {
+                    false
+                }
+            }
+            if (!worked) throw failure
+        }
+    }
+
+    private suspend fun fetch(item: DownloadEntity, serviceScope: CoroutineScope, viaHelper: Boolean = false) = coroutineScope {
+        val proxy = proxyArg()
         val info = YoutubeDL.getInstance().getInfo(
             YoutubeDLRequest(item.url).apply {
+                addProxy(proxy)
                 addOption("--no-playlist")
                 addBrowserHeaders(item)
             }
@@ -226,6 +305,7 @@ class YoutubeDownloader(
         val workDirectory = storage.workDirectory(item.id)
         workDirectory.mkdirs()
         val request = YoutubeDLRequest(item.url).apply {
+            addProxy(proxy)
             addOption("--no-playlist")
             addOption("--newline")
             addOption("--continue")
@@ -303,9 +383,11 @@ class YoutubeDownloader(
             ?: storage.largestDownloadableFile(workDirectory))
             ?: throw YoutubeDLException("The YouTube download did not produce a file")
         val size = completedFile.length()
+        // A helper's address names the file with a hash; the row's own name is better.
+        val finalName = if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, completedFile.name) else completedFile.name
         val published = storage.publishFile(
             source = completedFile,
-            preferredName = completedFile.name,
+            preferredName = finalName,
             destinationTreeUri = settings.currentDestinationTreeUri(),
             // The item already knows whether this was asked for as audio or video,
             // which is what decides the folder; the file's extension is the weaker
@@ -316,7 +398,7 @@ class YoutubeDownloader(
         val mime = mimeFor(completedFile)
         val now = System.currentTimeMillis()
         dao.updateOutputPath(item.id, published.location, now)
-        dao.updateMetadata(item.id, completedFile.name, mime, item.category, size, now)
+        dao.updateMetadata(item.id, finalName, mime, item.category, size, now)
         dao.updateProgress(item.id, size, size, 100, 0, -1, now)
         dao.setStatus(item.id, DownloadStatus.COMPLETED, null, now)
         if (!published.location.startsWith("content:")) {

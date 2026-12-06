@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-11-25
+Last updated: 2026-12-06
 
 The "Open Download Manager" browser extension does not collect, store or sell personal data, and has no servers, analytics, ads or tracking.
 
@@ -19,6 +19,16 @@ Nothing is sent to the developer or to any third party by the extension. The onl
 Two things are off until you turn them on. The **local API** accepts commands from programs on your
 own computer that know its secret. The **GitHub mirror** sends the address of a public GitHub file
 to the mirror you typed in, and downloads the file from it.
+
+## What the apps send to others (Android and Windows)
+
+The apps have no servers, analytics or ads. Besides the sites you download from and search:
+
+- When yt-dlp cannot read a post on TikTok, Instagram, Facebook, X, Threads, Pinterest, YouTube,
+  SoundCloud, Dailymotion, Douyin or CapCut, **the link of that post** is sent to third-party lookup
+  services (`api.nexray.eu.cc`, `zellrayy.com`, `api.siputzx.my.id`). No cookies, login or headers
+  are sent. This is always on. These services are run by strangers.
+- Words you search with the **Videos** sources are sent to `zellrayy.com`.
 
 ## Remote code
 

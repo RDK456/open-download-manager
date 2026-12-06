@@ -289,6 +289,13 @@ fun YouTubeScreen(
             YouTubeSingleQuality(
                 url = entry.url,
                 onFetchFormats = onFetchFormats,
+                onBestAvailable = if (!com.downloadhub.core.MediaHelpers.supports(entry.url)) null else ({
+                    onAddExact(
+                        entry.url, entry.title, DownloadCategory.VIDEO, DownloadSource.YOUTUBE,
+                        null, null, MediaQuality.BEST, AudioFormat.M4A, null, null
+                    )
+                    onDone()
+                }),
                 onDownload = { video, audio, audioOnlyRow ->
                     if (audioOnlyRow) {
                         onAddExact(
@@ -516,7 +523,9 @@ fun YouTubeScreen(
 private fun YouTubeSingleQuality(
     url: String,
     onFetchFormats: suspend (String) -> YouTubeFormatListing,
-    onDownload: (video: StreamFormat, audio: StreamFormat?, audioOnly: Boolean) -> Unit
+    onDownload: (video: StreamFormat, audio: StreamFormat?, audioOnly: Boolean) -> Unit,
+    /** For a post yt-dlp cannot list, the third-party helpers can still fetch it: queue it as is. */
+    onBestAvailable: (() -> Unit)? = null
 ) {
     var listing by remember(url) { mutableStateOf<YouTubeFormatListing?>(null) }
     var error by remember(url) { mutableStateOf<String?>(null) }
@@ -567,6 +576,7 @@ private fun YouTubeSingleQuality(
             OutlinedButton(onClick = { attempt++ }, modifier = Modifier.fillMaxWidth()) {
                 Text("Retry")
             }
+            onBestAvailable?.let { Button(onClick = it, modifier = Modifier.fillMaxWidth()) { Text("Download best available") } }
             return@Column
         }
         val found = listing ?: return@Column

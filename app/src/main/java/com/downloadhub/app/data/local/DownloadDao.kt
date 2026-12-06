@@ -195,6 +195,10 @@ interface DownloadDao {
     @Query("UPDATE downloads SET url = :url, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateUrl(id: String, url: String, updatedAt: Long)
 
+    /** The link turned out to be a web page: yt-dlp takes the row over. */
+    @Query("UPDATE downloads SET source = 'YOUTUBE', category = 'VIDEO', updatedAt = :updatedAt WHERE id = :id")
+    suspend fun handToYtDlp(id: String, updatedAt: Long)
+
     /** Bumps the retry counter used by the automatic retry policy. */
     @Query("UPDATE downloads SET retryCount = :retryCount WHERE id = :id")
     suspend fun updateRetryCount(id: String, retryCount: Int)

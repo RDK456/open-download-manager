@@ -15,6 +15,10 @@ class VideoSitesTest {
             "https://x.com/user/status/1790000000000000000",
             "https://twitter.com/user/status/1790000000000000000",
             "https://vm.tiktok.com/ZMabcdef/",
+            "https://medal.tv/games/valorant/clips/abc123",
+            "https://www.facebook.com/story.php?story_fbid=1&id=2",
+            "https://www.facebook.com/video.php?v=123",
+            "https://www.pornhub.com/view_video.php?viewkey=abc123",
         ).forEach {
             assertTrue(it, VideoSites.isVideoSite(it))
             assertEquals(it, DownloadSource.YOUTUBE, LinkParser.sourceFor(it))

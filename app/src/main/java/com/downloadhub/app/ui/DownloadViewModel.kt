@@ -91,6 +91,9 @@ sealed interface DownloadEvent {
 
     /** A pasted web page: open it in the built-in browser with its files listed. */
     data class Browse(val url: String) : DownloadEvent
+
+    /** A video page: choose the quality on the video screen before anything starts. */
+    data class PickVideo(val url: String) : DownloadEvent
 }
 
 /**
@@ -617,8 +620,12 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
      * A playlist, an album, a channel, or one video - the section lists whatever
      * it was and queues the checked rows.
      */
-    suspend fun fetchYouTubeListing(url: String): AppPlaylistFetch =
-        app.container.youtubeDownloader.fetchPlaylist(url)
+    suspend fun fetchYouTubeListing(url: String): AppPlaylistFetch {
+        val fetched = app.container.youtubeDownloader.fetchPlaylist(url)
+        // yt-dlp could not list it, but a helper may still fetch it: offer it to be queued.
+        val standIn = fetched.error?.let { com.downloadhub.core.MediaHelpers.standIn(url) } ?: return fetched
+        return AppPlaylistFetch(standIn.title, listOf(standIn), true, null)
+    }
 
     /**
      * Queues several videos at one quality, skipping what is already queued.
@@ -749,8 +756,15 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
                 if (_pageScan.value is PageScanState.Scanning) return@launch
                 _pageScan.value = PageScanState.Scanning
                 val page = com.downloadhub.core.PageScanner().isPage(link)
+                val video = page && app.container.youtubeDownloader.reads(link)
                 _pageScan.value = PageScanState.Idle
                 if (_editorSeed.value == null) return@launch
+                if (video) {
+                    // yt-dlp knows this site: show what the video offers rather than list the page.
+                    closeEditor()
+                    _events.emit(DownloadEvent.PickVideo(link))
+                    return@launch
+                }
                 if (page) {
                     closeEditor()
                     _events.emit(DownloadEvent.Browse(link))

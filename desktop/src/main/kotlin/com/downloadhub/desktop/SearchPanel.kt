@@ -145,7 +145,7 @@ fun SearchPanel(
     val busy = state.busy
     val message = state.message
     val scope = rememberCoroutineScope()
-    val sources = remember(extraSources) { defaultSearchSources() + extraSources }
+    val sources = remember(extraSources) { defaultSearchSources() + com.downloadhub.core.videoSearchSources() + extraSources }
 
     fun run() {
         val trimmed = state.query.trim()

@@ -42,7 +42,8 @@ enum class SearchGroup(val label: String) {
     GAMES("Games"),
     MOVIES("Movies"),
     TV("TV"),
-    ANIME("Anime");
+    ANIME("Anime"),
+    VIDEOS("Videos");
 
     companion object {
         fun fromValue(value: String?): SearchGroup =
@@ -126,7 +127,7 @@ suspend fun searchSources(
     group: SearchGroup? = null,
     onPartial: (List<SearchResult>) -> Unit = {}
 ): SearchOutcome = coroutineScope {
-    val applicable = sources.filter { group == null || group in it.groups || it.groups.isEmpty() }
+    val applicable = sources.filter { group == null || group in it.groups || (it.groups.isEmpty() && group != SearchGroup.VIDEOS) }
     val trimmed = query.trim()
 
     // What the indexes are asked is the *title*, not the whole sentence.

@@ -268,7 +268,9 @@ data class CaptureRequest(
     val cookies: String? = null,
     val review: Boolean = false,
     val audioOnly: Boolean = false,
-    val height: Int? = null
+    val height: Int? = null,
+    /** A page for yt-dlp to read, whatever its site. Only the built-in browser sets it. */
+    val stream: Boolean = false
 ) {
     /** A quality was picked on the page, so there is nothing left to ask. */
     val chosen: Boolean get() = audioOnly || height != null

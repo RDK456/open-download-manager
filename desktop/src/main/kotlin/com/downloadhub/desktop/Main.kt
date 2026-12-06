@@ -488,6 +488,12 @@ fun main(args: Array<String>) {
                             onPage = { link ->
                                 showNew = false
                                 BrowserSession.pasted = link
+                            },
+                            reads = controller::ytDlpReads,
+                            onVideo = { link ->
+                                showNew = false
+                                // The video section lists name, size and qualities before anything starts.
+                                youTubePrefill = link
                             }
                         )
                     }

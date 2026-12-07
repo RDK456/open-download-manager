@@ -356,6 +356,10 @@ try {
         Write-Host ("Signature: " + $(if ($verifies) { "verified (v2=$v2 v3=$v3)" } else { 'NOT VERIFIED' })) -ForegroundColor DarkGray
         if ($signer) { Write-Host ("Signer   : " + $signer.ToString().Trim()) -ForegroundColor DarkGray }
         if (-not $verifies) { throw 'The APK signature did not verify; refusing to publish.' }
+        # A lost keystore path once published debug-signed APKs that no installed copy could update to.
+        if (-not $useDebug -and ((& $apksigner.FullName verify --print-certs $apkAsset) -match 'CN=Android Debug')) {
+            throw 'The release APK is signed with the debug key; check storeFile in keystore\keystore.properties.'
+        }
     }
 
     # --- 5. commit + tag + push --------------------------------------------

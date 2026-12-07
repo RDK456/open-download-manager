@@ -29,7 +29,7 @@ data class DownloadSettings(
     /** Parallel connections one file is split over, when its server takes ranges. */
     val connectionsPerDownload: Int = DEFAULT_CONNECTIONS,
     /** Links shared or opened from a browser, or copied, go straight into the queue. */
-    val autoQueueIncoming: Boolean = true
+    val autoQueueIncoming: Boolean = false
 ) {
     val isSpeedLimited: Boolean get() = speedLimitBytesPerSecond > 0
 
@@ -128,7 +128,7 @@ class SettingsRepository(private val context: Context) {
             autoRemoveCompleted = preferences[autoRemoveKey] ?: false,
             connectionsPerDownload = (preferences[connectionsKey] ?: DownloadSettings.DEFAULT_CONNECTIONS)
                 .coerceIn(1, DownloadSettings.MAX_CONNECTIONS),
-            autoQueueIncoming = preferences[autoQueueKey] ?: true
+            autoQueueIncoming = preferences[autoQueueKey] ?: false
         )
     }
 

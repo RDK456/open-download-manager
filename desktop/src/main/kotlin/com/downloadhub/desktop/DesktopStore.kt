@@ -396,13 +396,8 @@ data class DesktopSettings(
         const val SLOW_MODE_BYTES_PER_SECOND = 1_048_576L
 
         fun load(): DesktopSettings {
-            val file = AppPaths.settingsFile
-            val loaded = if (file.isFile) {
-                runCatching { DesktopJson.format.decodeFromString<DesktopSettings>(file.readText()) }
-                    .getOrDefault(DesktopSettings())
-            } else {
-                DesktopSettings()
-            }
+            val loaded = SafeFile.read(AppPaths.settingsFile) { DesktopJson.format.decodeFromString<DesktopSettings>(it) }
+                ?: DesktopSettings()
             // A token generated on first run means the extension can be paired
             // immediately, with nothing for the user to copy out of a file.
             if (loaded.captureToken.isBlank()) {
@@ -413,7 +408,7 @@ data class DesktopSettings(
 
         fun save(settings: DesktopSettings) {
             runCatching {
-                AppPaths.settingsFile.writeText(DesktopJson.format.encodeToString(settings))
+                SafeFile.write(AppPaths.settingsFile, DesktopJson.format.encodeToString(settings))
             }
         }
     }
@@ -626,19 +621,14 @@ class DesktopStore(initial: List<QueuedDownload> = emptyList()) {
 
     fun persist() {
         runCatching {
-            AppPaths.queueFile.writeText(
-                DesktopJson.format.encodeToString(snapshot())
-            )
+            SafeFile.write(AppPaths.queueFile, DesktopJson.format.encodeToString(snapshot()))
         }
     }
 
     companion object {
         fun load(): DesktopStore {
-            val file = AppPaths.queueFile
-            if (!file.isFile) return DesktopStore()
-            val restored = runCatching {
-                DesktopJson.format.decodeFromString<List<QueuedDownload>>(file.readText())
-            }.getOrDefault(emptyList())
+            val restored = SafeFile.read(AppPaths.queueFile) { DesktopJson.format.decodeFromString<List<QueuedDownload>>(it) }
+                .orEmpty()
             return DesktopStore(restored.map(::resumedAfterRestart))
         }
     }

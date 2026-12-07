@@ -139,17 +139,8 @@ fun main(args: Array<String>) {
     }.apply { isDaemon = true }.start()
 
     val quiet = (atSignIn || controller.settings.value.startMinimised) && !shouldShowSetup(controller.settings.value)
-    if (quiet) {
-        while (!QuietStart.needsUi(
-                opened.get() || QuietStart.takeShowRequest().also { if (it) opened.set(true) },
-                startupTargets.isNotEmpty() || AppPaths.pendingIntakeFile.length() > 0,
-                controller.ui.value.items.map { it.toCoreItem().status }
-            )
-        ) Thread.sleep(500)
-    }
-    // Straight to the tray unless something asked to be seen.
-    val startVisible = !quiet || opened.get() || startupTargets.isNotEmpty()
-
+    // The window layer starts even in the tray, as AB Download Manager does: waiting to load it
+    // until needed held browser downloads back, and made the first window slow to open.
     try {
         application {
             // Material 3 otherwise falls back to its light scheme, so every dialog renders as a
@@ -167,7 +158,7 @@ fun main(args: Array<String>) {
             val windowState = rememberWindowState(size = DpSize(1180.dp, 720.dp))
             // Hidden means no taskbar button: a minimised window still sits there. Read once, so
             // toggling the setting never hides a live window.
-            var visible by remember { mutableStateOf(startVisible) }
+            var visible by remember { mutableStateOf(!quiet || opened.get() || startupTargets.isNotEmpty()) }
             // The link-entry step, which only exists to collect a link before the
             // pre-download dialog. It used to be the only step, and when that dialog was
             // replaced this flag was left setting a piece of state nothing read, so `+`
@@ -748,7 +739,7 @@ fun main(args: Array<String>) {
 }
 
 /** How often the running copy collects links handed over by later launches. */
-private const val INTAKE_POLL_MILLIS = 700L
+private const val INTAKE_POLL_MILLIS = 200L
 
 /**
  * The taskbar button's own progress fill, as Windows draws it for a copy in Explorer:

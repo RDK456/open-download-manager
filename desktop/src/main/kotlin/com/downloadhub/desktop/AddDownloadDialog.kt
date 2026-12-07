@@ -114,6 +114,19 @@ fun NewDownloadDialog(
     // Closing the dialog cancels the check with it.
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
+    var grabbing by remember { mutableStateOf<String?>(null) }
+    fun grab() {
+        checking = true
+        grabbing = "Reading the site…"
+        scope.launch {
+            val found = com.downloadhub.core.PageScanner().grabSite(link) { pages, files ->
+                grabbing = "$pages pages read, $files files found…"
+            }
+            checking = false
+            grabbing = null
+            if (found.isEmpty()) problem = "No files were found on that site." else onBatch(found)
+        }
+    }
     fun next() {
         if (checking) return
         if (batch != null) return onBatch(batch)
@@ -172,6 +185,12 @@ fun NewDownloadDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Choose a .torrent file...") }
+                if (batch == null && link.trim().startsWith("http", ignoreCase = true)) {
+                    Spacer(Modifier.height(4.dp))
+                    OutlinedButton(onClick = { grab() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                        Text(grabbing ?: "Grab all files from this site")
+                    }
+                }
                 problem?.let { reason ->
                     Spacer(Modifier.height(8.dp))
                     Text(

@@ -167,6 +167,17 @@ object PageMediaParser {
         return found.values.toList()
     }
 
+    /** Other pages of the same site that [html] links to, for the site grabber to follow. */
+    fun pageLinks(html: String, pageUrl: String): List<String> {
+        val site = hostOf(pageUrl) ?: return emptyList()
+        return anchorTag.findAll(html)
+            .mapNotNull { resolve(pageUrl, it.groupValues[1].replace("&amp;", "&"))?.substringBefore('#') }
+            .filter { hostOf(it) == site && extensionOf(it) in PAGE_EXTENSIONS }
+            .distinct().toList()
+    }
+
+    private val PAGE_EXTENSIONS = setOf("", "html", "htm", "php", "asp", "aspx", "jsp")
+
     /** True when the URL already points at a media file, so scanning is pointless. */
     fun looksLikeDirectMedia(url: String): Boolean {
         val path = runCatching { URI(url).path }.getOrNull().orEmpty()

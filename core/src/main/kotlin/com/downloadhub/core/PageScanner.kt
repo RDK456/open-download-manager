@@ -5,6 +5,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 sealed interface PageScanState {
@@ -51,6 +52,43 @@ class PageScanner {
         } else {
             PageScanState.Found(fetched.finalUrl, items)
         }
+    }
+
+    /**
+     * IDM's site grabber: the files on [url] and on the pages of the same site it links to,
+     * [depth] clicks deep. Stops at [maxPages] pages. No cookies are sent.
+     */
+    suspend fun grabSite(
+        url: String,
+        depth: Int = 2,
+        maxPages: Int = 60,
+        onProgress: (pages: Int, files: Int) -> Unit = { _, _ -> }
+    ): List<String> = withContext(Dispatchers.IO) {
+        val files = LinkedHashSet<String>()
+        val seen = mutableSetOf(url.trim())
+        var level = listOf(url.trim())
+        var pages = 0
+        var site: String? = null
+        repeat(depth + 1) {
+            val next = mutableListOf<String>()
+            for (page in level) {
+                if (pages >= maxPages) break
+                ensureActive()
+                val fetched = runCatching { fetch(page) }.getOrNull() ?: continue
+                pages++
+                val host = runCatching { java.net.URI(fetched.finalUrl).host }.getOrNull()
+                if (site == null) site = host
+                // A redirect off the site is not followed further.
+                if (host != site || !fetched.contentType.contains("html")) continue
+                PageMediaParser.parse(fetched.html, fetched.finalUrl, limit = 500)
+                    .filter { it.kind != MediaKind.PLAYER }
+                    .forEach { files += it.url }
+                PageMediaParser.pageLinks(fetched.html, fetched.finalUrl).filterTo(next) { seen.add(it) }
+                onProgress(pages, files.size)
+            }
+            level = next
+        }
+        files.take(500)
     }
 
     /** True when the address serves a web page rather than a file; unsure or unreachable counts as a file. */

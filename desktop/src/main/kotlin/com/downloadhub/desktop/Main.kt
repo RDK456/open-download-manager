@@ -223,6 +223,12 @@ fun main(args: Array<String>) {
             // being lost. Coming in through the tray instead of the window is deliberate:
             // the point is to queue the download, not to interrupt what was on screen.
             LaunchedEffect(Unit) {
+                delay(2_000)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    warmUpAddWindow(controller.settings.value.downloadDirFile())
+                }
+            }
+            LaunchedEffect(Unit) {
                 while (true) {
                     delay(INTAKE_POLL_MILLIS)
                     if (QuietStart.takeShowRequest()) showWindow()

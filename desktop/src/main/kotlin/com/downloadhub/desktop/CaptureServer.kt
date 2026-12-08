@@ -197,6 +197,7 @@ class CaptureServer(
             fileName = json.fileName?.take(256),
             cookies = json.cookies?.take(8 * 1024),
             review = json.review == true,
+            userAgent = json.userAgent?.take(512),
             audioOnly = json.audioOnly == true,
             height = json.height?.takeIf { it in 144..4320 }
         )
@@ -253,6 +254,7 @@ data class CapturePayload(
     val cookies: String? = null,
     /** Sent from the right-click menu: always show the Add Download window. */
     val review: Boolean? = null,
+    val userAgent: String? = null,
     /** Chosen from the on-page video button: just the sound. */
     val audioOnly: Boolean? = null,
     /** Chosen from the on-page video button: the tallest video wanted, e.g. 1080. */
@@ -270,7 +272,9 @@ data class CaptureRequest(
     val audioOnly: Boolean = false,
     val height: Int? = null,
     /** A page for yt-dlp to read, whatever its site. Only the built-in browser sets it. */
-    val stream: Boolean = false
+    val stream: Boolean = false,
+    /** The browser's own User-Agent. */
+    val userAgent: String? = null
 ) {
     /** A quality was picked on the page, so there is nothing left to ask. */
     val chosen: Boolean get() = audioOnly || height != null

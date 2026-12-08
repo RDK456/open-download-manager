@@ -107,14 +107,16 @@ fun QuickAddDialog(
         delay(350) // typing in the link box should not fire a request per keystroke
         probing = true
         probeFailed = null
-        val headers = HttpRequestOptions.parseHeaders(headersText) +
+        val headers = pending.headers.takeIf { url == pending.link }.orEmpty() +
+            HttpRequestOptions.parseHeaders(headersText) +
             listOfNotNull(cookies.trim().takeIf { it.isNotEmpty() }?.let { "Cookie" to it })
         val result = withContext(Dispatchers.IO) { HttpProbe.probe(url.trim(), headers) }
         probing = false
         result.onSuccess { probe ->
             size = probe.totalBytes
             val name = probe.fileName
-            if (!nameEdited && name != null && name != fileName) {
+            // The browser's name stands; the server's is used when the browser had none.
+            if (!nameEdited && (pending.browserName == null || url != pending.link) && name != null && name != fileName) {
                 fileName = name
                 if (!categoryPicked) applyCategory(SaveCategories.forFile(name, root, rules))
             }

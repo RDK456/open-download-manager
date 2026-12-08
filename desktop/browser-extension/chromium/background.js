@@ -61,7 +61,7 @@ async function pairWithApp(port) {
 // share one attempt, and after a failed one it is not tried again for a while, so a PC
 // without the app does not get a new tab for every download.
 const WAKE_ADDRESS = "odm://open";
-const WAKE_TIMEOUT_MS = 40000;
+const WAKE_TIMEOUT_MS = 15000;
 const WAKE_COOLDOWN_MS = 5 * 60 * 1000;
 let waking = null;
 let wakeFailedAt = 0;
@@ -114,6 +114,7 @@ async function sendToApp(url, options = {}) {
     referer: options.referer || "",
     fileName: options.fileName || "",
     cookies: options.cookies || "",
+    userAgent: navigator.userAgent, // some sites tie the cookies to it
     review: Boolean(options.review),
     // A quality picked on the page's video button: the app queues it without asking.
     audioOnly: Boolean(options.audioOnly),
@@ -225,7 +226,14 @@ function headerOf(details, name) {
 
 const FILE_TYPE = /^application\/(octet-stream|zip|x-zip|x-7z|x-rar|vnd\.rar|gzip|x-gzip|x-tar|x-bzip2?|x-xz|vnd\.android\.package-archive|x-msdownload|x-msi|x-iso9660-image|x-bittorrent|x-apple-diskimage|x-debian-package|x-rpm|java-archive)/i;
 
+// A file that answers a form (POST) cannot be asked for again: the app would save an error page.
+const postedUrls = new Set();
+
 function isFileResponse(details) {
+  if (details.method === "POST") {
+    postedUrls.add(details.url);
+    setTimeout(() => postedUrls.delete(details.url), 30000);
+  }
   if (details.method !== "GET" || details.statusCode < 200 || details.statusCode > 299) return false;
   if (details.type !== "main_frame" && details.type !== "sub_frame") return false;
   if (/attachment/i.test(headerOf(details, "content-disposition"))) return true;
@@ -309,21 +317,92 @@ async function handOver(item, url, hold) {
   if (autoCapture === false || siteIsExcluded(item.referrer, excludedSites) || siteIsExcluded(url, excludedSites)) {
     return release();
   }
-  const name = (item.filename || "").split(/[\/]/).pop();
+  if (postedUrls.has(url) || postedUrls.has(item.url)) return release();
   // Already offered at the response (above): wait for that answer instead of asking twice.
   const earlier = handledResponses.get(url) || handledResponses.get(item.url);
   const result = earlier
     ? await earlier
     : await sendToApp(url, {
         referer: item.referrer || "",
-        fileName: name,
+        fileName: await browserName(item),
         cookies: await cookieHeaderFor(url),
         review: true, // shown in the Add Download window; the browser's copy is cancelled once it is up
       });
-  if (!result.ok) return release(); // app closed or refused: the browser carries on as usual
+  // App closed: the download stays paused and the user is asked, instead of the browser taking it.
+  if (!result.ok && result.reason === "app not running") return askToOpenApp(item.id);
+  if (!result.ok) return release(); // refused: the browser carries on as usual
   await hold;
   await dropBrowserCopy(item.id);
 }
+
+// The name the browser would save under. It knows the site's real name where the final
+// address is only an id; Chromium settles it a moment after the download is created.
+const determined = new Map(); // download id -> name
+downloadsApi.downloads.onDeterminingFilename?.addListener((item, suggest) => {
+  determined.set(item.id, item.filename);
+  setTimeout(() => determined.delete(item.id), 60000);
+  suggest();
+});
+async function browserName(item) {
+  if (downloadsApi.downloads.onDeterminingFilename) {
+    for (let i = 0; i < 10 && !determined.has(item.id); i++) await new Promise((done) => setTimeout(done, 100));
+  }
+  const name = (determined.get(item.id) || item.filename || "").split(/[\\/]/).pop();
+  // "something.bin" is the browser saying it does not know; the app asks the server instead.
+  return /\.(bin|part|crdownload)$/i.test(name) ? "" : name;
+}
+
+// ---- the app is closed and would not start ---------------------------------------------
+
+const asking = new Map(); // popup window id -> download id
+
+async function askToOpenApp(id) {
+  const win = await downloadsApi.windows.create({ url: `offline.html#${id}`, type: "popup", width: 420, height: 240 });
+  asking.set(win.id, id);
+}
+
+// Closed without an answer: the download carries on in the browser rather than sit paused.
+downloadsApi.windows.onRemoved.addListener((windowId) => {
+  const id = asking.get(windowId);
+  asking.delete(windowId);
+  if (id !== undefined) Promise.resolve(downloadsApi.downloads.resume(id)).catch(() => {});
+});
+
+async function retryHandOver(id) {
+  const [item] = await downloadsApi.downloads.search({ id });
+  if (!item) return { ok: true };
+  const url = item.finalUrl || item.url;
+  const config = await getConfig();
+  if (!(await isAppReachable(config.port))) return { ok: false };
+  const result = await sendToApp(url, {
+    referer: item.referrer || "",
+    fileName: await browserName(item),
+    cookies: await cookieHeaderFor(url),
+    review: true,
+  });
+  if (result.ok) {
+    forget(id);
+    await dropBrowserCopy(id);
+  }
+  return result;
+}
+
+function forget(id) {
+  for (const [windowId, held] of asking) if (held === id) asking.delete(windowId);
+}
+
+downloadsApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "retry-download") {
+    retryHandOver(message.id).then(sendResponse);
+    return true;
+  }
+  if (message.type === "keep-in-browser") {
+    forget(message.id);
+    Promise.resolve(downloadsApi.downloads.resume(message.id)).catch(() => {}).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  return false;
+});
 
 // Removes the browser's own copy so only the app's remains: cancelled, any file it already
 // finished deleted, and the entry erased - each step on its own, so one failing (a small

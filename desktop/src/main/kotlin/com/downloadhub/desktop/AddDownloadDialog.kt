@@ -217,11 +217,15 @@ data class PendingDownload(
     /** What is known. Empty for a magnet or a plain link. */
     val metainfo: TorrentMetainfo,
     /** The `.torrent` behind it, when there is one. */
-    val file: File? = null
+    val file: File? = null,
+    /** The name the browser would have saved it under, and the headers it would have sent. */
+    val browserName: String? = null,
+    val headers: Map<String, String> = emptyMap()
 ) {
     /** The name to show in the title and to queue under. */
     val name: String
-        get() = metainfo.name.ifBlank { LinkParser.fileNameFrom(link) }
+        get() = browserName?.let { LinkParser.sanitizeFileName(it) }
+            ?: metainfo.name.ifBlank { LinkParser.fileNameFrom(link) }
 
     /** True when there is a file list to choose between. */
     val hasFileList: Boolean get() = metainfo.files.isNotEmpty()

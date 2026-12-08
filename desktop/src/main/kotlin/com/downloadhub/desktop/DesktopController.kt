@@ -748,6 +748,16 @@ class DesktopController(
     /** The browser's cookies for each captured link, sent so a signed-in download works. */
     private val capturedCookies = java.util.concurrent.ConcurrentHashMap<String, String>()
 
+    private val capturedAgents = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val capturedNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** What the browser knew about [link], for the Add window to ask the server the same way. */
+    fun capturedRequest(link: String): Pair<String?, Map<String, String>> = capturedNames[link] to listOfNotNull(
+        capturedReferers[link]?.let { "Referer" to it },
+        capturedCookies[link]?.let { "Cookie" to it },
+        capturedAgents[link]?.let { "User-Agent" to it }
+    ).toMap()
+
     private fun withCapturedReferer(link: String, headers: Map<String, String>): Map<String, String> {
         var result = headers
         capturedReferers.remove(link)?.let { referer ->
@@ -756,6 +766,10 @@ class DesktopController(
         capturedCookies.remove(link)?.let { cookies ->
             if (result.keys.none { it.equals("Cookie", ignoreCase = true) }) result = result + ("Cookie" to cookies)
         }
+        capturedAgents.remove(link)?.let { agent ->
+            if (result.keys.none { it.equals("User-Agent", ignoreCase = true) }) result = result + ("User-Agent" to agent)
+        }
+        capturedNames.remove(link)
         return result
     }
 
@@ -767,6 +781,8 @@ class DesktopController(
     private fun acceptCapturedLink(request: CaptureRequest, direct: Boolean = false) {
         request.referer?.takeIf { it.isNotBlank() }?.let { capturedReferers[request.url] = it }
         request.cookies?.takeIf { it.isNotBlank() }?.let { capturedCookies[request.url] = it }
+        request.userAgent?.takeIf { it.isNotBlank() }?.let { capturedAgents[request.url] = it }
+        request.fileName?.takeIf { it.isNotBlank() }?.let { capturedNames[request.url] = it }
         val review = onDownloadNeedsReview
         if (review == null && !direct) {
             early += request

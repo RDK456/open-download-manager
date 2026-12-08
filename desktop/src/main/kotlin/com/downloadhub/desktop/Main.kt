@@ -559,7 +559,10 @@ fun main(args: Array<String>) {
                             showWindow()
                         }
                         controller.onDownloadNeedsReview = { link ->
-                            val pending = PendingDownload.forLink(link)
+                            val (browserName, headers) = controller.capturedRequest(link)
+                            val pending = PendingDownload.forLink(link)?.let {
+                                if (it.isTorrent) it else it.copy(browserName = browserName, headers = headers)
+                            }
                             if (pending == null) {
                                 problem = "That cannot be downloaded: $link"
                                 // The message lives in the main window, so raise it; a

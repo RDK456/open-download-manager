@@ -27,6 +27,8 @@ async function isAppReachable(port) {
     const response = await fetch(`http://127.0.0.1:${port}/ping`, {
       method: "GET",
       cache: "no-store",
+      // A closed port is not refused at once everywhere: Firefox on Windows takes seconds.
+      signal: AbortSignal.timeout(800),
     });
     return response.ok;
   } catch (error) {
@@ -43,6 +45,7 @@ async function pairWithApp(port) {
     const response = await fetch(`http://127.0.0.1:${port}/pair`, {
       method: "POST",
       headers: { "X-DLM-Pair": "1" },
+      signal: AbortSignal.timeout(2000),
     });
     if (!response.ok) return "";
     const data = await response.json();
@@ -104,7 +107,7 @@ async function sendToApp(url, options = {}) {
   const config = await getConfig();
   const port = config.port;
   // Closed app: start it first, then carry on as usual.
-  if (!(await isAppReachable(port))) await wakeApp(port);
+  if (!(await isAppReachable(port)) && !(await wakeApp(port))) return { ok: false, reason: "app not running" };
   let token = config.token || (await pairWithApp(port));
   if (!token) {
     return { ok: false, reason: "app not running" };
@@ -224,8 +227,20 @@ const FILE_TYPE = /^application\/(octet-stream|zip|x-zip|x-7z|x-rar|vnd\.rar|gzi
 
 // A file that answers a form (POST) cannot be asked for again: the app would save an error page.
 const postedUrls = new Set();
+// The server's own name for each file, by address; the final address is often only an id.
+const serverNames = new Map();
+
+function dispositionName(details) {
+  const named = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(headerOf(details, "content-disposition"));
+  try { return named ? decodeURIComponent(named[1].trim()) : ""; } catch (error) { return named[1].trim(); }
+}
 
 function isFileResponse(details) {
+  const name = dispositionName(details);
+  if (name) {
+    serverNames.set(details.url, name);
+    setTimeout(() => serverNames.delete(details.url), 10 * 60 * 1000);
+  }
   if (details.method === "POST") {
     postedUrls.add(details.url);
     setTimeout(() => postedUrls.delete(details.url), 30000);
@@ -242,13 +257,9 @@ async function offerResponse(details) {
   if (autoCapture === false || siteIsExcluded(page, excludedSites) || siteIsExcluded(details.url, excludedSites)) {
     return { ok: false, reason: "excluded" };
   }
-  const disposition = headerOf(details, "content-disposition");
-  const named = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(disposition);
-  let fileName = "";
-  try { fileName = named ? decodeURIComponent(named[1].trim()) : ""; } catch (error) {}
   return sendToApp(details.url, {
     referer: page,
-    fileName,
+    fileName: dispositionName(details),
     cookies: await cookieHeaderFor(details.url),
     review: true,
   });
@@ -263,13 +274,19 @@ function offerOnce(details) {
   return answer;
 }
 
-const canBlock = typeof browser !== "undefined"; // Firefox keeps blocking webRequest in MV3
+// Asked of the manifest, not the namespace: Chromium has `browser` too now, and refuses a
+// blocking listener outright, which left no listener at all.
+const canBlock = Boolean(downloadsApi.runtime.getManifest().permissions?.includes("webRequestBlocking"));
 downloadsApi.webRequest.onHeadersReceived.addListener(
   (details) => {
     if (!isFileResponse(details)) return undefined;
     const answer = offerOnce(details);
     // Blocking: cancel the response once the app has taken it; otherwise let it through.
-    return canBlock ? answer.then((r) => (r.ok ? { cancel: true } : {})) : undefined;
+    if (!canBlock) return undefined;
+    // With the app closed the response is not held: the download starts, is paused and asked about.
+    return getConfig()
+      .then((config) => isAppReachable(config.port))
+      .then((up) => (up ? answer.then((r) => (r.ok ? { cancel: true } : {})) : {}));
   },
   { urls: ["http://*/*", "https://*/*"] },
   canBlock ? ["responseHeaders", "blocking"] : ["responseHeaders"]
@@ -300,14 +317,16 @@ downloadsApi.downloads.onCreated.addListener(async (item) => {
   // Hold the browser's copy at once, as AB Download Manager does: otherwise a small file
   // finishes while the app is still answering and gets saved twice, or not handed over.
   // Everything below that decides "not ours" must let it go again.
-  const hold = downloadsApi.downloads.pause(item.id).catch(() => {});
+  // Not in Firefox, where pausing throws the transfer away; it has already taken the file at
+  // the response anyway.
+  const hold = canBlock ? Promise.resolve() : downloadsApi.downloads.pause(item.id).catch(() => {});
   return whileHidingBrowserUi(() => handOver(item, url, hold));
 });
 
 async function handOver(item, url, hold) {
   const release = async () => {
     await hold;
-    try { await downloadsApi.downloads.resume(item.id); } catch (error) {}
+    if (!canBlock) await letGo(item.id);
   };
   const { autoCapture, excludedSites } = await downloadsApi.storage.local.get(["autoCapture", "excludedSites"]);
   if (autoCapture === false || siteIsExcluded(item.referrer, excludedSites) || siteIsExcluded(url, excludedSites)) {
@@ -320,7 +339,7 @@ async function handOver(item, url, hold) {
     ? await earlier
     : await sendToApp(url, {
         referer: item.referrer || "",
-        fileName: await browserName(item),
+        fileName: browserName(item),
         cookies: await cookieHeaderFor(url),
         review: true, // shown in the Add Download window; the browser's copy is cancelled once it is up
       });
@@ -331,19 +350,9 @@ async function handOver(item, url, hold) {
   await dropBrowserCopy(item.id);
 }
 
-// The name the browser would save under. It knows the site's real name where the final
-// address is only an id; Chromium settles it a moment after the download is created.
-const determined = new Map(); // download id -> name
-downloadsApi.downloads.onDeterminingFilename?.addListener((item, suggest) => {
-  determined.set(item.id, item.filename);
-  setTimeout(() => determined.delete(item.id), 60000);
-  suggest();
-});
-async function browserName(item) {
-  if (downloadsApi.downloads.onDeterminingFilename) {
-    for (let i = 0; i < 10 && !determined.has(item.id); i++) await new Promise((done) => setTimeout(done, 100));
-  }
-  const name = (determined.get(item.id) || item.filename || "").split(/[\\/]/).pop();
+// The server's name for the file, else the browser's.
+function browserName(item) {
+  const name = serverNames.get(item.finalUrl || item.url) || (item.filename || "").split(/[\/]/).pop();
   // "something.bin" is the browser saying it does not know; the app asks the server instead.
   return /\.(bin|part|crdownload)$/i.test(name) ? "" : name;
 }
@@ -352,7 +361,22 @@ async function browserName(item) {
 
 const asking = new Map(); // popup window id -> download id
 
+/** The browser takes the download after all. */
+async function letGo(id) {
+  try {
+    const [item] = await downloadsApi.downloads.search({ id });
+    if (!item || item.state === "complete") return;
+    if (!canBlock || (item.paused && item.canResume)) return await downloadsApi.downloads.resume(id);
+    if (item.state === "in_progress") return;
+    // Firefox could not keep it: start it again as the extension, which is not captured.
+    await downloadsApi.downloads.download({ url: item.url });
+    await downloadsApi.downloads.erase({ id });
+  } catch (error) {}
+}
+
 async function askToOpenApp(id) {
+  // Stops the browser's copy while the question is open.
+  try { await downloadsApi.downloads.pause(id); } catch (error) {}
   const win = await downloadsApi.windows.create({ url: `offline.html#${id}`, type: "popup", width: 420, height: 240 });
   asking.set(win.id, id);
 }
@@ -361,7 +385,7 @@ async function askToOpenApp(id) {
 downloadsApi.windows.onRemoved.addListener((windowId) => {
   const id = asking.get(windowId);
   asking.delete(windowId);
-  if (id !== undefined) Promise.resolve(downloadsApi.downloads.resume(id)).catch(() => {});
+  if (id !== undefined) letGo(id);
 });
 
 async function retryHandOver(id) {
@@ -372,7 +396,7 @@ async function retryHandOver(id) {
   if (!(await isAppReachable(config.port))) return { ok: false };
   const result = await sendToApp(url, {
     referer: item.referrer || "",
-    fileName: await browserName(item),
+    fileName: browserName(item),
     cookies: await cookieHeaderFor(url),
     review: true,
   });
@@ -394,7 +418,7 @@ downloadsApi.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.type === "keep-in-browser") {
     forget(message.id);
-    Promise.resolve(downloadsApi.downloads.resume(message.id)).catch(() => {}).then(() => sendResponse({ ok: true }));
+    letGo(message.id).then(() => sendResponse({ ok: true }));
     return true;
   }
   return false;

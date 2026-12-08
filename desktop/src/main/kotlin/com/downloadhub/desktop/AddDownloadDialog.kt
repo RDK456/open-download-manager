@@ -234,7 +234,26 @@ data class PendingDownload(
     val isTorrent: Boolean
         get() = file != null || link.startsWith("magnet:", ignoreCase = true)
 
+    /** A `.torrent` still on a web server: fetched first, so its file list can be shown. */
+    val isRemoteTorrent: Boolean
+        get() = !isTorrent && link.startsWith("http", ignoreCase = true) &&
+            (LinkParser.sourceFor(link) == com.downloadhub.core.DownloadSource.TORRENT ||
+                browserName?.endsWith(".torrent", ignoreCase = true) == true)
+
+    /** The same download with its `.torrent` saved in [folder]; null when it is not one. */
+    fun fetchTorrent(folder: File): PendingDownload? = runCatching {
+        val connection = java.net.URL(link).openConnection()
+        connection.connectTimeout = 15_000
+        connection.readTimeout = 15_000
+        headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+        val bytes = connection.getInputStream().use { it.readNBytes(MAX_TORRENT_BYTES) }
+        val file = File.createTempFile("web-", ".torrent", folder.apply { mkdirs() }).apply { writeBytes(bytes) }
+        PendingDownload(file.absolutePath, com.downloadhub.core.TorrentParser.parse(file)!!, file)
+    }.getOrNull()
+
     companion object {
+        private const val MAX_TORRENT_BYTES = 8 * 1024 * 1024
+
         /**
          * Works out what a link is, reading a `.torrent` if it is one.
          *

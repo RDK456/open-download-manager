@@ -58,6 +58,10 @@ param(
     # installer, the portable zip, the update delta and the browser extensions alone.
     # An Android-only change should not rebuild and re-upload 130 MB of Windows files.
     [switch]$AndroidOnly,
+    # Publishes only the two browser extensions, under an ext-v tag. Neither app's version
+    # moves, and the release is not marked latest, so the apps' updaters do not see it.
+    # Commit first: it publishes what is committed.
+    [switch]$ExtensionOnly,
     # Release notes as a string, or as a file.
     #
     # Prefer -NotesFile. Passing prose through -Notes on a command line means the
@@ -79,7 +83,7 @@ if ($NotesFile) {
 }
 
 $ErrorActionPreference = 'Stop'
-if ($DesktopOnly -and $AndroidOnly) { throw '-DesktopOnly and -AndroidOnly cannot be combined; run without either for a full release.' }
+if (@($DesktopOnly, $AndroidOnly, $ExtensionOnly | Where-Object { $_ }).Count -gt 1) { throw 'Pick one of -DesktopOnly, -AndroidOnly and -ExtensionOnly, or none for a full release.' }
 
 function Compare-VersionNumbers([string]$a, [string]$b) {
     $ap = @($a -split '\.' | ForEach-Object { [int]$_ })
@@ -160,6 +164,9 @@ try {
         $baseVersion = Compare-VersionNumbers $windowsVersion $oldVersion
     }
 
+    # An extension-only release uses up a number too: the stores refuse one twice.
+    foreach ($used in @(& $git tag --list 'ext-v*')) { $baseVersion = Compare-VersionNumbers $baseVersion $used.Substring(5) }
+
     $bp = $baseVersion -split '\.'
     while ($bp.Count -lt 3) { $bp += '0' }
     $major = [int]$bp[0]; $minor = [int]$bp[1]; $patch = [int]$bp[2]
@@ -172,6 +179,28 @@ try {
     $newVersion = "$major.$minor.$patch"
     $newVersionCode = $oldVersionCode + 1
     $tag = "v$newVersion"
+
+    if ($ExtensionOnly) {
+        if (& $git status --porcelain) { throw 'Commit first: -ExtensionOnly publishes what is committed.' }
+        & '.\gradlew.bat' ':desktop:test' ':desktop:packageExtension' "-PappVersion=$newVersion"
+        if ($LASTEXITCODE -ne 0) { throw 'The extensions failed to build.' }
+        $files = @(Get-ChildItem 'desktopuild\extensions' -File | Where-Object { $_.Name -like "*$newVersion*" } | ForEach-Object { $_.FullName })
+        if ($files.Count -ne 2) { throw "Expected two extension files for $newVersion, found $($files.Count)." }
+        if ([string]::IsNullOrWhiteSpace($Notes)) { $Notes = "Browser extensions $newVersion" }
+        $notesPath = Join-Path ([System.IO.Path]::GetTempPath()) "dlm-notes-ext-$newVersion.txt"
+        [System.IO.File]::WriteAllText($notesPath, $Notes)
+        $ErrorActionPreference = 'Continue'
+        & $git tag -a "ext-v$newVersion" -m "Browser extensions $newVersion"
+        if ($LASTEXITCODE -ne 0) { throw "Creating tag ext-v$newVersion failed." }
+        & $git push origin main "refs/tags/ext-v$newVersion"
+        if ($LASTEXITCODE -ne 0) { throw 'Pushing failed; nothing was published.' }
+        $extArgs = @('release', 'create', "ext-v$newVersion") + $files +
+            @('--title', "Browser extensions $newVersion", '--notes-file', $notesPath, '--latest=false')
+        if ($Draft) { $extArgs += '--draft' }
+        & $gh @extArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Publishing the extension release failed.' }
+        return
+    }
 
     if ($DesktopOnly) {
         Write-Host "Windows $baseVersion  ->  $newVersion   (Android stays at $oldVersion)" -ForegroundColor Cyan

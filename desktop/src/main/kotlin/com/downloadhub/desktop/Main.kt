@@ -575,7 +575,7 @@ fun main(args: Array<String>) {
                                 showWindow()
                             } else {
                                 val open = pendingAdd
-                                val plain = !pending.isTorrent
+                                val plain = !pending.isTorrent && !pending.isRemoteTorrent
                                 when {
                                     // A burst of downloads from the browser: one window each would
                                     // overwrite the last (its browser copy is already cancelled, so it
@@ -650,6 +650,19 @@ fun main(args: Array<String>) {
                         if (LinkParser.sourceFor(pending.link) == DownloadSource.YOUTUBE) {
                             pendingAdd = null
                             youTubePrefill = pending.link
+                            return@let
+                        }
+                        if (pending.isRemoteTorrent) {
+                            LaunchedEffect(pending) {
+                                val fetched = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    pending.fetchTorrent(AppPaths.torrentRoot)
+                                }
+                                if (fetched == null) {
+                                    problem = "That torrent file could not be downloaded: ${pending.link}"
+                                    showWindow()
+                                }
+                                pendingAdd = fetched
+                            }
                             return@let
                         }
                         // A plain link has no files to choose: AB Download Manager's short

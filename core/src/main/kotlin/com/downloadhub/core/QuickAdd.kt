@@ -48,7 +48,11 @@ data class LinkProbe(val totalBytes: Long?, val fileName: String?)
  * Content-Range. Only the headers are read; the connection is closed before the body.
  */
 object HttpProbe {
-    fun probe(url: String, headers: Map<String, String> = emptyMap(), proxy: Proxy? = null): Result<LinkProbe> = runCatching {
+    fun probe(url: String, headers: Map<String, String> = emptyMap(), proxy: Proxy? = null): Result<LinkProbe> =
+        // Some hosts refuse the one-byte range outright but serve the plain request.
+        ask(url, headers, proxy, ranged = true).recoverCatching { ask(url, headers, proxy, ranged = false).getOrThrow() }
+
+    private fun ask(url: String, headers: Map<String, String>, proxy: Proxy?, ranged: Boolean): Result<LinkProbe> = runCatching {
         val target = URL(HostResolver.resolve(url, proxy))
         val connection = (proxy?.let { target.openConnection(it) } ?: target.openConnection()) as HttpURLConnection
         try {
@@ -56,7 +60,7 @@ object HttpProbe {
             connection.connectTimeout = 15_000
             connection.readTimeout = 15_000
             connection.setRequestProperty("User-Agent", "Mozilla/5.0 open-download-manager")
-            connection.setRequestProperty("Range", "bytes=0-0")
+            if (ranged) connection.setRequestProperty("Range", "bytes=0-0")
             headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             val code = connection.responseCode
             if (code !in 200..299) error("The server answered $code")

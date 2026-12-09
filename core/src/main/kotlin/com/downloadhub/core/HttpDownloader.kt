@@ -58,6 +58,7 @@ class HttpDownloader(
         }
         var attempt = 0
         var restart = false
+        var named = item
 
         while (true) {
             ensureActive()
@@ -102,13 +103,23 @@ class HttpDownloader(
                 val responseMime = connection.contentType?.substringBefore(';')?.trim()
                 val total = parseTotal(connection, responseCode, existing)
                 val now = System.currentTimeMillis()
+                // The name was guessed from the link when it was added; the response knows
+                // better (Content-Disposition, the URL after redirects, the type). A name
+                // the user typed differs from the guess and is left alone.
+                val guessed = LinkParser.fileNameFrom(item.url, null, item.mimeType)
+                val disposition = connection.getHeaderField("Content-Disposition")
+                val better = LinkParser.resolveDownloadName(connection.url.toString(), disposition, responseMime, item.fileName)
+                if ((item.fileName == guessed || item.fileName == "download") && better != item.fileName) {
+                    named = item.copy(fileName = better)
+                    store.updateMetadata(item.id, better, item.mimeType ?: responseMime, item.category, total, now)
+                }
                 if (responseEtag != null || responseLastModified != null) {
                     store.updateValidators(item.id, responseEtag, responseLastModified, now)
                 }
                 if (responseMime != null && item.mimeType.isNullOrBlank()) {
                     store.updateMetadata(
                         item.id,
-                        item.fileName,
+                        named.fileName,
                         responseMime,
                         item.category,
                         total,
@@ -117,7 +128,7 @@ class HttpDownloader(
                 } else if (total > 0 && total != item.totalBytes) {
                     store.updateMetadata(
                         item.id,
-                        item.fileName,
+                        named.fileName,
                         item.mimeType,
                         item.category,
                         total,
@@ -182,7 +193,7 @@ class HttpDownloader(
                     100
                 }
                 promoteCompleted(
-                    item,
+                    named,
                     work,
                     downloaded = finalSize,
                     total = finalTotal,

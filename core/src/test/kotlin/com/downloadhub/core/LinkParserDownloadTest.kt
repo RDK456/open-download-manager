@@ -26,4 +26,21 @@ class LinkParserDownloadTest {
         assertTrue(LinkParser.fileNameFrom(url, "attachment; filename=\"a b.zip\"") == "a b.zip")
         assertTrue(LinkParser.fileNameFrom(url, "attachment; filename*=UTF-8''caf%C3%A9.pdf") == "café.pdf")
     }
+
+    @Test
+    fun `filename star wins wherever it sits and quoted values keep semicolons`() {
+        val url = "https://x.test/get?id=1"
+        assertTrue(LinkParser.fileNameFrom(url, "attachment; filename=\"fallback.zip\"; filename*=UTF-8''real%20name.zip") == "real name.zip")
+        assertTrue(LinkParser.fileNameFrom(url, "attachment; filename=\"a;b.zip\"") == "a;b.zip")
+        assertTrue(LinkParser.fileNameFrom(url, "attachment; filename*=utf-8'en'caf%C3%A9.pdf") == "café.pdf")
+        assertTrue(LinkParser.fileNameFrom(url, "attachment; filename=\"caf%C3%A9.pdf\"") == "café.pdf")
+        assertTrue(LinkParser.fileNameFrom(url, "attachment; filename=\"cafÃ©.pdf\"") == "café.pdf")
+    }
+
+    @Test
+    fun `a name from the redirected url or the type replaces a bare guess`() {
+        assertTrue(LinkParser.resolveDownloadName("https://cdn.test/files/app.apk", null, "application/vnd.android.package-archive", "download.php") == "app.apk")
+        assertTrue(LinkParser.resolveDownloadName("https://x.test/get", null, "application/zip", "get") == "get.zip")
+        assertTrue(LinkParser.resolveDownloadName("https://x.test/get", "attachment; filename=r.bin", null, "get") == "r.bin")
+    }
 }

@@ -9,10 +9,6 @@ import java.util.Locale
 
 object LinkParser {
     private val linkPattern = Regex("""(?i)(?:https?://|magnet:\?)[^\s<>"']+""")
-    private val contentDispositionName = Regex(
-        """filename\*\s*=\s*UTF-8''([^;]+)|filename\s*=\s*["']?([^"';]+)""",
-        RegexOption.IGNORE_CASE
-    )
 
     fun extractFirstLink(text: String): String? =
         linkPattern.find(text)?.value?.trimEnd('.', ',', ')', ']', '}')
@@ -116,36 +112,8 @@ object LinkParser {
         }
     }
 
-    fun fileNameFrom(
-        url: String,
-        contentDisposition: String? = null,
-        mimeType: String? = null
-    ): String {
-        contentDispositionName.find(contentDisposition.orEmpty())?.let { match ->
-            // An unmatched group is "", not null: without ifEmpty a plain `filename=`
-            // took the encoded branch, decoded "" and fell back to the URL's last segment.
-            val encoded = match.groupValues.getOrNull(1)?.ifEmpty { null }
-            val plain = match.groupValues.getOrNull(2)?.ifEmpty { null }
-            val candidate = if (encoded != null) {
-                runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()) }.getOrNull()
-            } else {
-                plain
-            }
-            if (!candidate.isNullOrBlank()) return sanitizeFileName(candidate)
-        }
-
-        val path = runCatching { URI(url).path }.getOrNull().orEmpty()
-        val pathName = path.substringAfterLast('/')
-        if (pathName.isNotBlank()) {
-            val decoded = runCatching {
-                URLDecoder.decode(pathName, StandardCharsets.UTF_8.name())
-            }.getOrDefault(pathName)
-            return sanitizeFileName(decoded)
-        }
-
-        val extension = extensionForMime(mimeType)
-        return if (extension.isBlank()) "download" else "download.$extension"
-    }
+    fun fileNameFrom(url: String, contentDisposition: String? = null, mimeType: String? = null): String =
+        com.downloadhub.core.LinkParser.fileNameFrom(url, contentDisposition, mimeType)
 
     fun sanitizeFileName(value: String, fallback: String = "download"): String {
         val cleaned = value

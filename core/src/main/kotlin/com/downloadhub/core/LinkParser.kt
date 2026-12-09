@@ -8,10 +8,6 @@ import java.util.Locale
 
 object LinkParser {
     private val linkPattern = Regex("""(?i)(?:https?://|ftp://|magnet:\?)[^\s<>"']+""")
-    private val contentDispositionName = Regex(
-        """filename\*\s*=\s*UTF-8''([^;]+)|filename\s*=\s*["']?([^"';]+)""",
-        RegexOption.IGNORE_CASE
-    )
 
     fun extractFirstLink(text: String): String? =
         linkPattern.find(text)?.value?.trimEnd('.', ',', ')', ']', '}')
@@ -228,18 +224,7 @@ object LinkParser {
         contentDisposition: String? = null,
         mimeType: String? = null
     ): String {
-        contentDispositionName.find(contentDisposition.orEmpty())?.let { match ->
-            // An unmatched group is "", not null: without ifEmpty a plain `filename=`
-            // took the encoded branch, decoded "" and fell back to the URL's last segment.
-            val encoded = match.groupValues.getOrNull(1)?.ifEmpty { null }
-            val plain = match.groupValues.getOrNull(2)?.ifEmpty { null }
-            val candidate = if (encoded != null) {
-                runCatching { URLDecoder.decode(encoded, StandardCharsets.UTF_8.name()) }.getOrNull()
-            } else {
-                plain
-            }
-            if (!candidate.isNullOrBlank()) return sanitizeFileName(candidate)
-        }
+        dispositionName(contentDisposition)?.let { return sanitizeFileName(it) }
 
         // A video link's last path segment is a route, not a name: `watch?v=...`
         // gave a row the name "watch", and `/shorts/`, `/embed/` and `/live/` are
@@ -267,6 +252,84 @@ object LinkParser {
 
         val extension = extensionForMime(mimeType)
         return if (extension.isBlank()) "download" else "download.$extension"
+    }
+
+    /**
+     * The name a Content-Disposition header asks for (RFC 6266).
+     *
+     * `filename*` beats `filename` wherever it sits, a quoted value may hold `;` and `\"`,
+     * a plain value may be percent-encoded, and a header the platform decoded as Latin-1
+     * is put back to the UTF-8 the server sent.
+     */
+    fun dispositionName(header: String?): String? {
+        if (header.isNullOrBlank()) return null
+        var plain: String? = null
+        var extended: String? = null
+        for (param in splitParams(header).drop(1)) {
+            val eq = param.indexOf('=')
+            if (eq < 0) continue
+            val key = param.substring(0, eq).trim().lowercase(Locale.US)
+            var value = param.substring(eq + 1).trim()
+            if (value.length >= 2 && value.first() == '"' && value.last() == '"') {
+                value = value.substring(1, value.length - 1).replace(Regex("""\\(.)"""), "$1")
+            }
+            when (key) {
+                "filename*" -> extended = decodeExtended(value) ?: extended
+                "filename" -> plain = decodePlain(value) ?: plain
+            }
+        }
+        return (extended ?: plain)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun splitParams(header: String): List<String> {
+        val parts = ArrayList<String>()
+        val current = StringBuilder()
+        var quoted = false
+        var escaped = false
+        for (c in header) {
+            when {
+                escaped -> { current.append(c); escaped = false }
+                quoted && c == '\\' -> { current.append(c); escaped = true }
+                c == '"' -> { current.append(c); quoted = !quoted }
+                c == ';' && !quoted -> { parts += current.toString(); current.setLength(0) }
+                else -> current.append(c)
+            }
+        }
+        parts += current.toString()
+        return parts
+    }
+
+    private fun decodeExtended(value: String): String? {
+        val first = value.indexOf('\'')
+        val second = if (first >= 0) value.indexOf('\'', first + 1) else -1
+        if (second < 0) return decodePlain(value)
+        val charset = runCatching { java.nio.charset.Charset.forName(value.substring(0, first).ifBlank { "UTF-8" }) }
+            .getOrDefault(StandardCharsets.UTF_8)
+        return runCatching { URLDecoder.decode(value.substring(second + 1).replace("+", "%2B"), charset.name()) }.getOrNull()
+    }
+
+    private fun decodePlain(value: String): String? {
+        var text = value
+        if ('%' in text) {
+            runCatching { URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8.name()) }
+                .getOrNull()?.let { text = it }
+        }
+        if (text.any { it.code in 0x80..0xFF } && text.all { it.code <= 0xFF }) {
+            val bytes = text.toByteArray(StandardCharsets.ISO_8859_1)
+            val decoder = StandardCharsets.UTF_8.newDecoder()
+            runCatching { decoder.decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.let { text = it }
+        }
+        return text.ifBlank { null }
+    }
+
+    /** The URL's own name once redirects are followed, else [fallback]; adds an extension the type implies. */
+    fun resolveDownloadName(finalUrl: String, disposition: String?, mimeType: String?, fallback: String): String {
+        val name = fileNameFrom(finalUrl, disposition, mimeType)
+        val fromHeaders = dispositionName(disposition) != null
+        val base = if (fromHeaders || name != "download") name else fallback
+        if ('.' in base.trim('.')) return base
+        val extension = extensionForMime(mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.US))
+        return if (extension.isBlank()) base else "$base.$extension"
     }
 
     fun sanitizeFileName(value: String, fallback: String = "download"): String {

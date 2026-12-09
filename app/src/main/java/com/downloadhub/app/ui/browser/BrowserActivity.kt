@@ -874,7 +874,11 @@ open class BrowserActivity : ComponentActivity() {
         }
         web.setDownloadListener { address, _, disposition, mime, _ ->
             if (address.startsWith("http")) {
-                val file = FoundFile(address, "file", URLUtil.guessFileName(address, disposition, mime), mime, tab.url)
+                // URLUtil.guessFileName tacks ".bin" onto anything it cannot place; the
+                // app's own parser reads the header properly and the engine refines the
+                // rest from the response, so the file lands with its real name.
+                val name = com.downloadhub.app.download.LinkParser.fileNameFrom(address, disposition, mime)
+                val file = FoundFile(address, "file", name, mime?.takeIf { !it.startsWith("application/octet-stream") }, tab.url)
                 add(tab, file)
                 offered = file
             } else {

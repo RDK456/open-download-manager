@@ -2555,7 +2555,7 @@ internal fun QueuedDownload.toCoreItem() = DownloadItem(
     uploadedBytes = uploadedBytes,
     completedAt = completedAt,
     queueId = queueId,
-    request = com.downloadhub.core.HttpRequestOptions(requestHeaders, cookies, username, password)
+    request = com.downloadhub.core.HttpRequestOptions(requestHeaders, cookies, username, password, postData)
 )
 
 /** How long a status message stays before clearing itself. */

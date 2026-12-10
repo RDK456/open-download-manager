@@ -18,7 +18,7 @@ class AppUpdateChecker(
     suspend fun latestRelease(): ReleaseInfo = withContext(Dispatchers.IO) { fetchLatest() }
 
     private fun fetchLatest(): ReleaseInfo {
-        val endpoint = URL("https://api.github.com/repos/$repoSlug/releases/latest")
+        val endpoint = URL("https://api.github.com/repos/$repoSlug/releases?per_page=30")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = CONNECT_TIMEOUT_MILLIS
@@ -37,7 +37,7 @@ class AppUpdateChecker(
             if (status !in 200..299) {
                 error("GitHub returned HTTP $status")
             }
-            return parseRelease(body)
+            return newestApkRelease(body)
         } finally {
             connection.disconnect()
         }
@@ -47,6 +47,20 @@ class AppUpdateChecker(
         const val CONNECT_TIMEOUT_MILLIS = 10_000
         const val READ_TIMEOUT_MILLIS = 10_000
     }
+}
+
+/**
+ * The newest release with something to install. `releases/latest` would hide an Android
+ * update as soon as a PC-only or extension-only release was published after it.
+ */
+fun newestApkRelease(json: String): ReleaseInfo {
+    val list = org.json.JSONArray(json)
+    return (0 until list.length())
+        .map { list.getJSONObject(it) }
+        .filterNot { it.optBoolean("draft") || it.optBoolean("prerelease") }
+        .map { parseRelease(it.toString()) }
+        .firstOrNull { it.installAsset() != null }
+        ?: error("No Android release found")
 }
 
 /** Parses a GitHub "release" payload. Kept separate so it can be unit tested. */

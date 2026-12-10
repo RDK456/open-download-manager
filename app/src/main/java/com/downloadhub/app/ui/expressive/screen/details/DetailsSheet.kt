@@ -190,6 +190,11 @@ fun DetailsBody(
                     if (error.raw != null && error.raw != error.detail) {
                         SelectionContainer { Text(error.raw, style = MaterialTheme.typography.labelSmall.copy(fontFamily = Mono)) }
                     }
+                    com.downloadhub.app.ui.expressive.model.sourcePage(item.requestHeaders)?.let { page ->
+                        androidx.compose.material3.TextButton(onClick = { com.downloadhub.app.ui.browser.BrowserActivity.open(context, page) }) {
+                            Text("Open the page for a fresh link")
+                        }
+                    }
                 }
             }
         }

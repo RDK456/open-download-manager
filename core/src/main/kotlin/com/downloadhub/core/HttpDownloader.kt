@@ -53,11 +53,13 @@ class HttpDownloader(
         val segments = SegmentState.fileFor(work)
         // A segment file means this download was started split, and its work file is
         // full-length already - the single-stream path below would read that as done.
-        if ((connections > 1 || segments.isFile) && downloadSegmented(item, work, segments, connections)) {
+        // A form's answer is made afresh each time: one connection, from the start.
+        val form = item.request.body.isNotEmpty()
+        if (!form && (connections > 1 || segments.isFile) && downloadSegmented(item, work, segments, connections)) {
             return@withContext
         }
         var attempt = 0
-        var restart = false
+        var restart = form
         var named = item
 
         while (true) {
@@ -284,6 +286,7 @@ class HttpDownloader(
                 item.etag?.let { setRequestProperty("If-Range", it) }
                     ?: item.lastModified?.let { setRequestProperty("If-Range", it) }
             }
+            item.request.sendBody(this)
         }
     }
 

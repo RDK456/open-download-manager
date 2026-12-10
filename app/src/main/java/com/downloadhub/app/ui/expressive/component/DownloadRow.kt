@@ -27,11 +27,19 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.CircleAlert
 import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.File
+import com.composables.icons.lucide.FileArchive
+import com.composables.icons.lucide.FileText
+import com.composables.icons.lucide.Film
+import com.composables.icons.lucide.Image
+import com.composables.icons.lucide.Music
+import com.composables.icons.lucide.Package
+import com.composables.icons.lucide.Pause
+import com.composables.icons.lucide.Play
+import com.downloadhub.app.data.model.DownloadCategory
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Magnet
 import com.composables.icons.lucide.CirclePlay
@@ -105,7 +113,7 @@ fun DownloadRow(
                 spin = spin && model.shape == com.downloadhub.app.ui.expressive.model.StateShapeKind.COOKIE
             ) {
                 Icon(
-                    imageVector = if (selected) Lucide.Check else if (model.isError) Lucide.CircleAlert else iconFor(model.source),
+                    imageVector = if (selected) Lucide.Check else if (model.isError) Lucide.CircleAlert else iconFor(model.source, model.name),
                     contentDescription = null,
                     tint = onBadge,
                     modifier = Modifier.size(22.dp)
@@ -127,9 +135,9 @@ fun DownloadRow(
                             append("  ")
                             append(model.swarm)
                         }
-                        if (big && model.speed != null) {
+                        if (model.speed != null) {
                             append("  ")
-                            withStyle(SpanStyle(fontFamily = Mono)) { append("${model.speed}  ${model.eta}") }
+                            withStyle(SpanStyle(fontFamily = Mono)) { append("${model.speed} · ${model.eta}") }
                         }
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -143,11 +151,10 @@ fun DownloadRow(
         },
         trailingContent = if (model.isError && onRetry != null) {
             { androidx.compose.material3.TextButton(onRetry) { Text("Retry") } }
-        } else if (!big && model.speed != null) {
+        } else if (onPauseOrResume != null && (model.canPause || model.canResume)) {
             {
-                Column {
-                    Text(model.speed, style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), textAlign = TextAlign.End)
-                    Text(model.eta ?: "", style = MaterialTheme.typography.labelMedium.copy(fontFamily = Mono), color = scheme.onSurfaceVariant, textAlign = TextAlign.End)
+                androidx.compose.material3.IconButton(onPauseOrResume) {
+                    Icon(if (model.canPause) Lucide.Pause else Lucide.Play, contentDescription = null)
                 }
             }
         } else null,
@@ -156,8 +163,17 @@ fun DownloadRow(
     }
 }
 
-private fun iconFor(source: DownloadSource): ImageVector = when (source) {
-    DownloadSource.HTTP -> Lucide.File
+/** The file's own kind says more than "a file": a film, a song, an archive, an app. */
+private fun iconFor(source: DownloadSource, name: String): ImageVector = when (source) {
     DownloadSource.YOUTUBE -> Lucide.CirclePlay
     DownloadSource.TORRENT -> Lucide.Magnet
+    DownloadSource.HTTP -> when (com.downloadhub.app.download.LinkParser.categoryFor(source, name, null)) {
+        DownloadCategory.VIDEO -> Lucide.Film
+        DownloadCategory.AUDIO -> Lucide.Music
+        DownloadCategory.IMAGE -> Lucide.Image
+        DownloadCategory.COMPRESSED, DownloadCategory.ARCHIVE -> Lucide.FileArchive
+        DownloadCategory.PROGRAM -> Lucide.Package
+        DownloadCategory.DOCUMENT -> Lucide.FileText
+        else -> Lucide.File
+    }
 }

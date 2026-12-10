@@ -25,7 +25,9 @@ import java.util.concurrent.atomic.AtomicLong
 class CaptureServer(
     private val token: String,
     private val onQueue: (CaptureRequest) -> Unit,
-    private val onMessage: (String) -> Unit = {}
+    private val onMessage: (String) -> Unit = {},
+    private val downloads: () -> List<CaptureRow> = { emptyList() },
+    private val control: (id: String, resume: Boolean) -> Unit = { _, _ -> }
 ) {
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
@@ -107,7 +109,8 @@ class CaptureServer(
 
     private fun handle(client: Socket) {
         client.soTimeout = 10_000
-        val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.UTF_8))
+        // One char per byte, so Content-Length counts what is read; the body is decoded afterwards.
+        val reader = BufferedReader(InputStreamReader(client.getInputStream(), Charsets.ISO_8859_1))
 
         val requestLine = reader.readLine() ?: return
         val parts = requestLine.split(' ')
@@ -130,7 +133,8 @@ class CaptureServer(
         }
 
         if (path == "/ping") {
-            respond(client, 200, """{"ok":true}""")
+            // "post": this build can repeat a form, so the extension may hand one over.
+            respond(client, 200, """{"ok":true,"post":true}""")
             return
         }
 
@@ -148,13 +152,13 @@ class CaptureServer(
             return
         }
 
-        if (path != "/queue") {
+        if (path != "/queue" && path != "/downloads" && path != "/control") {
             respond(client, 404, """{"ok":false,"error":"not found"}""")
             return
         }
 
-        if (method != "POST") {
-            respond(client, 405, """{"ok":false,"error":"use POST"}""")
+        if (method != if (path == "/downloads") "GET" else "POST") {
+            respond(client, 405, """{"ok":false,"error":"wrong method"}""")
             return
         }
 
@@ -162,6 +166,11 @@ class CaptureServer(
             // 403 is deliberate: a rejected token is a configuration problem the user
             // can fix, not a transient error worth retrying.
             respond(client, 403, """{"ok":false,"error":"unauthorised"}""")
+            return
+        }
+
+        if (path == "/downloads") {
+            respond(client, 200, DesktopJson.format.encodeToString(kotlinx.serialization.builtins.ListSerializer(CaptureRow.serializer()), downloads()))
             return
         }
 
@@ -177,7 +186,18 @@ class CaptureServer(
             if (n <= 0) break
             read += n
         }
-        val request = parse(String(body, 0, read))
+        val text = String(String(body, 0, read).toByteArray(Charsets.ISO_8859_1), Charsets.UTF_8)
+        if (path == "/control") {
+            val wanted = runCatching { DesktopJson.format.decodeFromString<CaptureControl>(text) }.getOrNull()
+            if (wanted == null || wanted.action !in setOf("pause", "resume")) {
+                respond(client, 400, """{"ok":false,"error":"bad body"}""")
+            } else {
+                control(wanted.id, wanted.action == "resume")
+                respond(client, 200, """{"ok":true}""")
+            }
+            return
+        }
+        val request = parse(text)
         if (request == null) {
             respond(client, 400, """{"ok":false,"error":"unsupported link"}""")
             return
@@ -191,6 +211,8 @@ class CaptureServer(
         val json = runCatching { DesktopJson.format.decodeFromString<CapturePayload>(body) }
             .getOrNull() ?: return null
         val link = CaptureRules.normaliseLink(json.url) ?: return null
+        // Refused rather than trimmed: a form without its fields downloads something else.
+        if ((json.postData?.length ?: 0) > 64 * 1024) return null
         return CaptureRequest(
             url = link,
             referer = json.referer?.take(1024),
@@ -199,7 +221,8 @@ class CaptureServer(
             review = json.review == true,
             userAgent = json.userAgent?.take(512),
             audioOnly = json.audioOnly == true,
-            height = json.height?.takeIf { it in 144..4320 }
+            height = json.height?.takeIf { it in 144..4320 },
+            postData = json.postData?.takeIf { it.isNotEmpty() }
         )
     }
 
@@ -244,6 +267,13 @@ class CaptureServer(
     }
 }
 
+/** One row of the extension popup's list. */
+@kotlinx.serialization.Serializable
+data class CaptureRow(val id: String, val name: String, val status: String, val percent: Int, val speed: Long)
+
+@kotlinx.serialization.Serializable
+data class CaptureControl(val id: String = "", val action: String = "")
+
 /** What the extension sends. */
 @kotlinx.serialization.Serializable
 data class CapturePayload(
@@ -258,7 +288,8 @@ data class CapturePayload(
     /** Chosen from the on-page video button: just the sound. */
     val audioOnly: Boolean? = null,
     /** Chosen from the on-page video button: the tallest video wanted, e.g. 1080. */
-    val height: Int? = null
+    val height: Int? = null,
+    val postData: String? = null
 )
 
 /** A validated link ready to be queued. */
@@ -274,7 +305,9 @@ data class CaptureRequest(
     /** A page for yt-dlp to read, whatever its site. Only the built-in browser sets it. */
     val stream: Boolean = false,
     /** The browser's own User-Agent. */
-    val userAgent: String? = null
+    val userAgent: String? = null,
+    /** Urlencoded fields when the file answered a form. */
+    val postData: String? = null
 ) {
     /** A quality was picked on the page, so there is nothing left to ask. */
     val chosen: Boolean get() = audioOnly || height != null

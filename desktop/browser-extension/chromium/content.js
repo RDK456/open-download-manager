@@ -365,3 +365,8 @@ function downloadIcon() {
   }
   return svg;
 }
+
+// Alt+click means "let the browser download this one", whatever starts the download.
+document.addEventListener("mousedown", (event) => {
+  if (event.altKey) (typeof browser !== "undefined" ? browser : chrome).runtime.sendMessage({ type: "bypass" });
+}, true);

@@ -15,6 +15,14 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import com.composables.icons.lucide.ChevronDown
+import com.downloadhub.app.ui.formatEta
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
@@ -58,8 +66,6 @@ import com.downloadhub.app.ui.expressive.component.DownloadRow
 import com.downloadhub.app.ui.expressive.component.DownloadTile
 import com.downloadhub.app.ui.expressive.component.EmptyAction
 import com.downloadhub.app.ui.expressive.component.EmptyState
-import com.downloadhub.app.ui.expressive.component.FilterGroup
-import com.downloadhub.app.ui.expressive.component.FilterOption
 import com.downloadhub.app.ui.expressive.component.NoticeBanner
 import com.downloadhub.app.ui.expressive.component.SkeletonRow
 import com.downloadhub.app.ui.expressive.model.BannerKind
@@ -76,6 +82,12 @@ private const val MAX_SPINNING = 6
 /** Placeholder rows shown while the database has not answered yet. */
 private const val SKELETON_ROWS = 6
 
+private fun kindLabel(kind: LibraryKind) = when (kind) {
+    LibraryKind.ALL -> "All types"
+    LibraryKind.NORMAL -> "Files"
+    else -> kind.label
+}
+
 /**
  * The Downloads and Torrents tabs.
  *
@@ -85,7 +97,7 @@ private const val SKELETON_ROWS = 6
  * in one lazy grid: one column for the list, several for the grid layout, with the header
  * pieces spanning the full width.
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsScreen(
     items: List<DownloadEntity>,
@@ -121,6 +133,8 @@ fun DownloadsScreen(
     val prefs = remember { context.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE) }
     var grid by remember { mutableStateOf(prefs.getBoolean("downloads_grid", false)) }
     var showDone by rememberSaveable { mutableStateOf(false) }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    val searching = searchOpen || query.isNotBlank()
     var selected by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var confirmDelete by remember { mutableStateOf<List<String>?>(null) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -186,62 +200,76 @@ fun DownloadsScreen(
                 }
                 item(key = "summary", span = { GridItemSpan(maxLineSpan) }) {
                     if (summary.active > 0 || summary.paused > 0) {
-                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                if (summary.active > 0) "${summary.active} active · ${formatSpeed(summary.speed)}" else "${summary.paused} paused",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
+                        val left = items.filter { it.status == DownloadStatus.RUNNING }.maxOfOrNull { it.etaSeconds } ?: -1L
+                        Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 12.dp), verticalAlignment = Alignment.Bottom) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (summary.active > 0) formatSpeed(summary.speed) else "${summary.paused} paused",
+                                    style = MaterialTheme.typography.displaySmallEmphasized,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (summary.active > 0) {
+                                    Text(
+                                        "${summary.active} active" + if (left > 0) " · longest has ${formatEta(left)} left" else "",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                             if (summary.active > 0) TextButton(onPauseAll) { Text("Pause all") }
                             else TextButton(onResumeAll) { Text("Resume all") }
                         }
                     }
                 }
-                item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            shape = TextFieldDefaults.roundedShape,
-                            colors = TextFieldDefaults.tonalColors(),
-                            placeholder = { Text(if (isTorrents) "Search torrents" else "Search downloads") },
-                            leadingIcon = { Icon(Lucide.Search, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() })
-                        )
-                        IconButton({
-                            grid = !grid
-                            prefs.edit().putBoolean("downloads_grid", grid).apply()
-                        }) {
-                            Icon(if (grid) Lucide.List else Lucide.LayoutGrid, contentDescription = if (grid) "Show as list" else "Show as grid")
+                item(key = "filters", span = { GridItemSpan(maxLineSpan) }) {
+                    Column(Modifier.padding(bottom = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(selected = !showDone, onClick = { showDone = false }, label = { Text("Active ${items.size - doneCount}") })
+                                FilterChip(selected = showDone, onClick = { showDone = true }, label = { Text("Done $doneCount") })
+                                if (showKinds) {
+                                    Box {
+                                        var open by remember { mutableStateOf(false) }
+                                        FilterChip(
+                                            selected = kind != LibraryKind.ALL,
+                                            onClick = { open = true },
+                                            label = { Text(kindLabel(kind)) },
+                                            trailingIcon = { Icon(Lucide.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        )
+                                        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                                            listOf(LibraryKind.ALL, LibraryKind.NORMAL, LibraryKind.YOUTUBE, LibraryKind.TORRENT).forEach {
+                                                DropdownMenuItem(text = { Text("${kindLabel(it)} ${kindCounts[it] ?: 0}") }, onClick = { open = false; onKindChange(it) })
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            IconButton({
+                                if (searching) onQueryChange("")
+                                searchOpen = !searching
+                            }) { Icon(if (searching) Lucide.X else Lucide.Search, contentDescription = if (searching) "Close search" else "Search") }
+                            IconButton({
+                                grid = !grid
+                                prefs.edit().putBoolean("downloads_grid", grid).apply()
+                            }) {
+                                Icon(if (grid) Lucide.List else Lucide.LayoutGrid, contentDescription = if (grid) "Show as list" else "Show as grid")
+                            }
+                        }
+                        if (searching) {
+                            TextField(
+                                value = query,
+                                onValueChange = onQueryChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = TextFieldDefaults.roundedShape,
+                                colors = TextFieldDefaults.tonalColors(),
+                                placeholder = { Text(if (isTorrents) "Search torrents" else "Search downloads") },
+                                leadingIcon = { Icon(Lucide.Search, contentDescription = null) },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() })
+                            )
                         }
                     }
-                }
-                if (showKinds) {
-                    item(key = "kinds", span = { GridItemSpan(maxLineSpan) }) {
-                        FilterGroup(
-                            options = listOf(LibraryKind.ALL, LibraryKind.NORMAL, LibraryKind.YOUTUBE, LibraryKind.TORRENT).map {
-                                FilterOption(it, when (it) { LibraryKind.ALL -> "All"; LibraryKind.NORMAL -> "Files"; else -> it.label }, kindCounts[it] ?: 0)
-                            },
-                            selected = kind,
-                            onSelect = onKindChange,
-                            modifier = Modifier.padding(top = 12.dp)
-                        )
-                    }
-                }
-                item(key = "state", span = { GridItemSpan(maxLineSpan) }) {
-                    FilterGroup(
-                        options = listOf(
-                            FilterOption(false, "In progress", items.size - doneCount),
-                            FilterOption(true, "Finished", doneCount)
-                        ),
-                        selected = showDone,
-                        onSelect = { showDone = it },
-                        modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)
-                    )
                 }
             }
             when {
@@ -269,7 +297,7 @@ fun DownloadsScreen(
                             noneAtAll && isTorrents -> "Paste a magnet link or open a .torrent file."
                             noneAtAll -> "Paste a link, share one from your browser, or find something in Discover."
                             showDone -> "Finished downloads land here."
-                            else -> "Nothing is in progress. Finished downloads are under Finished."
+                            else -> "Nothing is in progress. Finished downloads are under Done."
                         },
                         primary = if (noneAtAll && query.isBlank()) EmptyAction("Add a link", onAdd) else null,
                         secondary = when {

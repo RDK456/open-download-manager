@@ -18,10 +18,12 @@ data class HttpRequestOptions(
     /** As a browser sends it: `name=value; other=value`. */
     val cookies: String = "",
     val username: String = "",
-    val password: String = ""
+    val password: String = "",
+    /** A form's urlencoded fields: the file is the answer to a POST, so it is asked for the same way. */
+    val body: String = ""
 ) {
     val isEmpty: Boolean
-        get() = headers.isEmpty() && cookies.isBlank() && username.isEmpty()
+        get() = headers.isEmpty() && cookies.isBlank() && username.isEmpty() && body.isEmpty()
 
     fun applyTo(connection: URLConnection) {
         if (username.isNotEmpty()) {
@@ -30,6 +32,15 @@ data class HttpRequestOptions(
         }
         if (cookies.isNotBlank()) connection.setRequestProperty("Cookie", cookies.trim())
         headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
+    }
+
+    /** Sends the form, if there is one. Last, because it opens the connection. */
+    fun sendBody(connection: java.net.HttpURLConnection) {
+        if (body.isEmpty()) return
+        connection.requestMethod = "POST"
+        connection.doOutput = true
+        connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
+        connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
     }
 
     companion object {

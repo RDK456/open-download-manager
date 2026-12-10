@@ -163,6 +163,7 @@ open class BrowserActivity : ComponentActivity() {
 
     /** A file the page itself tried to download, waiting for a yes. */
     internal var offered by mutableStateOf<FoundFile?>(null)
+    internal var grabbing by mutableStateOf(false)
     internal var fullScreen by mutableStateOf<View?>(null)
     internal var findText by mutableStateOf("")
 
@@ -613,6 +614,21 @@ open class BrowserActivity : ComponentActivity() {
      * their posters, the page's own og:video and og:image, pictures at full size, and links
      * to files. Run when the page finishes, again a little later, and when the list opens.
      */
+    /** Adds the files on this site's linked pages to the list, so its filters and selection apply. */
+    internal fun grabSite(tab: Tab) {
+        if (grabbing) return
+        grabbing = true
+        val page = tab.url
+        lifecycleScope.launch {
+            val urls = runCatching { com.downloadhub.core.PageScanner().grabSite(page) }.getOrDefault(emptyList())
+            val before = tab.found.size
+            urls.forEach { url -> add(tab, FoundFile(url, Browsing.foundKind(url) ?: "file", referer = page).also { it.linked = true }) }
+            grabbing = false
+            measure(tab)
+            toast("Found ${tab.found.size - before} more files")
+        }
+    }
+
     internal fun scan(tab: Tab) {
         val web = tab.web ?: return
         if (!tab.url.startsWith("http")) return

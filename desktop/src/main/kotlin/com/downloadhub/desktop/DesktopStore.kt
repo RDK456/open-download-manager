@@ -517,7 +517,9 @@ data class QueuedDownload(
     val cookies: String = "",
     val username: String = "",
     /** Kept in queue.json in plain text, as AB Download Manager does; the file is in the user profile. */
-    val password: String = ""
+    val password: String = "",
+    /** The form fields of a download that is the answer to a POST. */
+    val postData: String = ""
 ) {
 
     /**

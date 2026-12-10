@@ -112,6 +112,13 @@ class AppUpdateTest {
     }
 
     @Test
+    fun skipsReleasesWithoutAnApk() {
+        val json = """[{"tag_name":"v3.0.0","assets":[{"name":"a.msi","browser_download_url":"https://x/a.msi"}]},
+            {"tag_name":"v2.9.0","assets":[{"name":"a.apk","browser_download_url":"https://x/a.apk"}]}]"""
+        assertEquals("v2.9.0", newestApkRelease(json).tag)
+    }
+
+    @Test
     fun parsesReleaseWithoutAssets() {
         val parsed = parseRelease("""{"tag_name":"v1.0.0","assets":[]}""")
         assertEquals("1.0.0", parsed.version)

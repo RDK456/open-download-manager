@@ -64,3 +64,7 @@ fun friendlyError(message: String?): FriendlyError {
         else -> FriendlyError(reason.take(60), reason, raw)
     }
 }
+
+/** The page a download was found on, kept as its Referer line: where to get a fresh link. */
+fun sourcePage(requestHeaders: String?): String? = requestHeaders?.lineSequence()
+    ?.firstOrNull { it.startsWith("Referer: ") }?.removePrefix("Referer: ")?.trim()?.takeIf { it.startsWith("http") }

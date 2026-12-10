@@ -348,11 +348,17 @@ internal fun BrowserScreen(browser: BrowserActivity) {
     }
 
     browser.offered?.let { file ->
+        var name by remember(file) { mutableStateOf(file.name ?: nameOf(file.url)) }
         AlertDialog(
             onDismissRequest = { browser.offered = null },
             title = { Text("Download?") },
-            text = { Text(file.name ?: nameOf(file.url), maxLines = 4, overflow = TextOverflow.Ellipsis) },
-            confirmButton = { TextButton(onClick = { browser.offered = null; start(listOf(file)) }) { Text("Download") } },
+            text = { androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text("File name") }, maxLines = 4) },
+            confirmButton = {
+                TextButton(onClick = {
+                    browser.offered = null
+                    start(listOf(FoundFile(file.url, file.kind, name.trim().ifEmpty { file.name }, file.mime, file.referer)))
+                }) { Text("Download") }
+            },
             dismissButton = { TextButton(onClick = { browser.offered = null }) { Text("Cancel") } }
         )
     }
@@ -616,6 +622,11 @@ private fun FoundSheet(
                     val count = if (kind == "all") tab.found.size else tab.found.count { it.kind == kind }
                     val label = if (kind == "all") "All" else kind.replaceFirstChar { it.uppercase() }
                     FilterChip(selected = filter == kind, onClick = { filter = kind }, label = { Text("$label $count") })
+                }
+            }
+            if (tab.url.startsWith("http") && !selecting) {
+                TextButton(onClick = { browser.grabSite(tab) }, enabled = !browser.grabbing) {
+                    Text(if (browser.grabbing) "Searching linked pages..." else "Search linked pages too")
                 }
             }
             LazyColumn(Modifier.heightIn(max = 460.dp)) {

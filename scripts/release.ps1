@@ -184,7 +184,7 @@ try {
         if (& $git status --porcelain) { throw 'Commit first: -ExtensionOnly publishes what is committed.' }
         & '.\gradlew.bat' ':desktop:test' ':desktop:packageExtension' "-PappVersion=$newVersion"
         if ($LASTEXITCODE -ne 0) { throw 'The extensions failed to build.' }
-        $files = @(Get-ChildItem 'desktopuild\extensions' -File | Where-Object { $_.Name -like "*$newVersion*" } | ForEach-Object { $_.FullName })
+        $files = @(Get-ChildItem 'desktop\build\extensions' -File | Where-Object { $_.Name -like "*$newVersion*" } | ForEach-Object { $_.FullName })
         if ($files.Count -ne 2) { throw "Expected two extension files for $newVersion, found $($files.Count)." }
         if ([string]::IsNullOrWhiteSpace($Notes)) { $Notes = "Browser extensions $newVersion" }
         $notesPath = Join-Path ([System.IO.Path]::GetTempPath()) "dlm-notes-ext-$newVersion.txt"

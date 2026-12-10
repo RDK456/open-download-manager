@@ -301,7 +301,17 @@ class DesktopController(
     private val capture = CaptureServer(
         token = settingsState.value.captureToken.ifBlank { CaptureServer.newToken() },
         onQueue = { acceptCapturedLink(it) },
-        onMessage = { message -> scope.launch { _messages.value = message } }
+        onMessage = { message -> scope.launch { _messages.value = message } },
+        downloads = {
+            store.snapshot()
+                .sortedWith(compareBy<QueuedDownload> { it.status == DownloadStatus.COMPLETED }.thenByDescending { it.createdAt })
+                .take(8)
+                .map {
+                    val percent = if (it.totalBytes > 0) (it.bytesDownloaded * 100 / it.totalBytes).toInt().coerceIn(0, 100) else 0
+                    CaptureRow(it.id, it.fileName, it.status.name, if (it.status == DownloadStatus.COMPLETED) 100 else percent, it.speedBytesPerSecond)
+                }
+        },
+        control = { id, resume -> scope.launch { if (resume) actions.resume(id) else actions.pause(id) } }
     )
 
     private val _torrentsTab = MutableStateFlow(false)
@@ -778,7 +788,13 @@ class DesktopController(
 
     suspend fun ytDlpReads(url: String): Boolean = kotlinx.coroutines.withContext(Dispatchers.IO) { ytdlp.reads(url) }
 
-    private fun acceptCapturedLink(request: CaptureRequest, direct: Boolean = false) {
+    private val capturedPosts = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    private fun acceptCapturedLink(request: CaptureRequest, asked: Boolean = false) {
+        // A form's file goes straight in: the Add window would look at the address with a
+        // plain GET and describe an error page.
+        val direct = asked || request.postData != null
+        request.postData?.let { capturedPosts[request.url] = it }
         request.referer?.takeIf { it.isNotBlank() }?.let { capturedReferers[request.url] = it }
         request.cookies?.takeIf { it.isNotBlank() }?.let { capturedCookies[request.url] = it }
         request.userAgent?.takeIf { it.isNotBlank() }?.let { capturedAgents[request.url] = it }
@@ -1838,7 +1854,11 @@ class DesktopController(
             ?: trimmed.takeIf { LinkParser.sourceFor(it) == DownloadSource.TORRENT }
                 ?.let { File(it) }
                 ?.takeIf { it.isFile }
-        val source = if (asStream) DownloadSource.YOUTUBE else LinkParser.sourceFor(trimmed)
+        val source = when {
+            capturedPosts.containsKey(link) -> DownloadSource.HTTP
+            asStream -> DownloadSource.YOUTUBE
+            else -> LinkParser.sourceFor(trimmed)
+        }
 
         // Anything that is not a link, a magnet or a file on this machine cannot be
         // downloaded. Queued anyway it sits in the list and then fails with "no protocol:
@@ -1861,11 +1881,12 @@ class DesktopController(
         // Read once: the captured Referer and cookies are handed over a single time, and a
         // second read here used to find them gone, so the row went out without them.
         val headers = withCapturedReferer(link, torrentRequest?.http?.headers.orEmpty())
+        val postData = capturedPosts.remove(link).orEmpty()
         // The chosen GitHub mirror goes first, with the real address as its fallback. Never
         // for a request carrying headers or a login: those are not for a third party.
         val mirrored = trimmed.takeIf {
             source == com.downloadhub.core.DownloadSource.HTTP &&
-                headers.isEmpty() &&
+                headers.isEmpty() && postData.isEmpty() &&
                 torrentRequest?.http?.cookies.isNullOrBlank() && torrentRequest?.http?.username.isNullOrEmpty()
         }?.let { com.downloadhub.core.GithubMirror.rewrite(it, settingsState.value.githubMirror) }
 
@@ -1909,7 +1930,8 @@ class DesktopController(
                 requestHeaders = headers,
                 cookies = torrentRequest?.http?.cookies.orEmpty(),
                 username = torrentRequest?.http?.username.orEmpty(),
-                password = torrentRequest?.http?.password.orEmpty()
+                password = torrentRequest?.http?.password.orEmpty(),
+                postData = postData
             )
         )
         // Keep the file list for a magnet.

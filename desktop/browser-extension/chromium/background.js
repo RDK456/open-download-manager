@@ -100,6 +100,33 @@ function wakeApp(port) {
   return waking;
 }
 
+async function appTakesForms(port) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/ping`, { cache: "no-store", signal: AbortSignal.timeout(800) });
+    return (await response.json()).post === true;
+  } catch (error) {
+    return false;
+  }
+}
+
+/** The popup's list and its pause/resume. Null when the app is closed or too old. */
+async function appRequest(path, body) {
+  const config = await getConfig();
+  const call = (token) => fetch(`http://127.0.0.1:${config.port}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", "X-DLM-Token": token },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(2000),
+  });
+  try {
+    let response = await call(config.token || (await pairWithApp(config.port)));
+    if (response.status === 403) response = await call(await pairWithApp(config.port));
+    return response.ok ? await response.json() : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function sendToApp(url, options = {}) {
   if (!url) {
     return { ok: false, reason: "no link" };
@@ -108,6 +135,8 @@ async function sendToApp(url, options = {}) {
   const port = config.port;
   // Closed app: start it first, then carry on as usual.
   if (!(await isAppReachable(port)) && !(await wakeApp(port))) return { ok: false, reason: "app not running" };
+  // An older app would fetch a form's address with a GET and save the wrong thing.
+  if (options.postData && !(await appTakesForms(port))) return { ok: false, reason: "app too old for forms" };
   let token = config.token || (await pairWithApp(port));
   if (!token) {
     return { ok: false, reason: "app not running" };
@@ -122,6 +151,7 @@ async function sendToApp(url, options = {}) {
     // A quality picked on the page's video button: the app queues it without asking.
     audioOnly: Boolean(options.audioOnly),
     height: options.height || undefined,
+    postData: options.postData || undefined,
   });
   const post = (code) =>
     fetch(`http://127.0.0.1:${port}/queue`, {
@@ -150,9 +180,17 @@ async function sendToApp(url, options = {}) {
 
 // The page asks for the current tab's links, and for any link to be queued.
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message.type === "downloads") {
+    appRequest("/downloads").then(sendResponse);
+    return true;
+  }
+  if (message.type === "control") {
+    appRequest("/control", { id: message.id, action: message.action }).then(sendResponse);
+    return true;
+  }
   if (message.type === "queue-link") {
     // Signed-in downloads need the site's cookies, which only this side can read.
-    (/^https?:/i.test(message.url || "") ? cookieHeaderFor(message.url) : Promise.resolve("")).then((cookies) => sendToApp(message.url, {
+    (/^https?:/i.test(message.url || "") ? cookieHeaderFor(message.url, { tabId: sender.tab?.id, cookieStoreId: sender.tab?.cookieStoreId, incognito: sender.tab?.incognito }) : Promise.resolve("")).then((cookies) => sendToApp(message.url, {
       referer: message.referer,
       fileName: message.fileName,
       cookies,
@@ -193,9 +231,17 @@ chrome.runtime.onMessageExternal?.addListener?.(() => false);
 // refusing, the browser downloads it as usual and nothing is lost.
 const downloadsApi = typeof browser !== "undefined" ? browser : chrome;
 
-async function cookieHeaderFor(url) {
+// A private window or a container has its own cookies; the normal ones would fetch a
+// sign-in page instead of the file.
+async function cookieHeaderFor(url, from = {}) {
   try {
-    const cookies = await downloadsApi.cookies.getAll({ url });
+    let storeId = from.cookieStoreId;
+    if (!storeId && (from.tabId >= 0 || from.incognito)) {
+      const stores = await downloadsApi.cookies.getAllCookieStores();
+      const store = stores.find((s) => s.tabIds.includes(from.tabId)) || (from.incognito && stores.find((s) => s.id !== "0"));
+      storeId = store ? store.id : undefined;
+    }
+    const cookies = await downloadsApi.cookies.getAll(storeId ? { url, storeId } : { url });
     return cookies.map((c) => `${c.name}=${c.value}`).join("; ");
   } catch (error) {
     return "";
@@ -229,14 +275,59 @@ function headerOf(details, name) {
 
 const FILE_TYPE = /^application\/(octet-stream|zip|x-zip|x-7z|x-rar|vnd\.rar|gzip|x-gzip|x-tar|x-bzip2?|x-xz|vnd\.android\.package-archive|x-msdownload|x-msi|x-iso9660-image|x-bittorrent|x-apple-diskimage|x-debian-package|x-rpm|java-archive)/i;
 
-// A file that answers a form (POST) cannot be asked for again: the app would save an error page.
-const postedUrls = new Set();
+// A file that answers a form (POST) has to be asked for the same way. The fields are kept for
+// a moment, by address. null means "leave it to the browser": not a plain form, too big, or
+// carrying a password or card, which are not for a queue file.
+const postedUrls = new Map();
+const formBodies = new Map(); // requestId -> urlencoded fields
+const SECRET_FIELD = /pass|pwd|card|cvv|cvc|otp|secret/i;
+
+downloadsApi.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    const form = details.method === "POST" && details.requestBody && details.requestBody.formData;
+    if (!form || Object.keys(form).some((name) => SECRET_FIELD.test(name))) return;
+    const fields = new URLSearchParams();
+    for (const [name, values] of Object.entries(form)) for (const value of values) fields.append(name, value);
+    const text = fields.toString();
+    if (text && text.length <= 65536) formBodies.set(details.requestId, text);
+    setTimeout(() => formBodies.delete(details.requestId), 60000);
+  },
+  { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] },
+  ["requestBody"]
+);
+// A multipart or JSON body cannot be rebuilt from its fields.
+downloadsApi.webRequest.onSendHeaders.addListener(
+  (details) => {
+    if (details.method !== "POST") return;
+    const type = (details.requestHeaders || []).find((h) => h.name.toLowerCase() === "content-type");
+    if (!type || !/^application\/x-www-form-urlencoded/i.test(type.value || "")) formBodies.delete(details.requestId);
+  },
+  { urls: ["http://*/*", "https://*/*"], types: ["main_frame", "sub_frame"] },
+  ["requestHeaders"]
+);
 // The server's own name for each file, by address; the final address is often only an id.
 const serverNames = new Map();
 
+// The same reading of the header as the apps: filename* beats filename, a quoted name keeps
+// its ";", percent-encoding is decoded and UTF-8 read as Latin-1 is put back.
 function dispositionName(details) {
-  const named = /filename\*?=(?:UTF-8'')?"?([^";]+)/i.exec(headerOf(details, "content-disposition"));
-  try { return named ? decodeURIComponent(named[1].trim()) : ""; } catch (error) { return named[1].trim(); }
+  const header = headerOf(details, "content-disposition");
+  const params = /;\s*([^=;\s]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
+  const found = {};
+  for (const [, key, quoted, raw] of header.matchAll(params)) {
+    found[key.toLowerCase()] = (quoted === undefined ? raw : quoted.replace(/\\(.)/g, "$1")).trim();
+  }
+  const decode = (text) => { try { return decodeURIComponent(text); } catch (error) { return ""; } };
+  const extended = /^[^']*'[^']*'(.+)$/.exec(found["filename*"] || "");
+  if (extended && decode(extended[1])) return decode(extended[1]);
+  let name = found.filename || "";
+  name = decode(name) || name;
+  if (/[\u0080-\u00ff]/.test(name) && !/[^\u0000-\u00ff]/.test(name)) {
+    try {
+      name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0)));
+    } catch (error) {}
+  }
+  return name.startsWith("=?") ? "" : name;
 }
 
 function isFileResponse(details) {
@@ -246,8 +337,8 @@ function isFileResponse(details) {
     setTimeout(() => serverNames.delete(details.url), 10 * 60 * 1000);
   }
   if (details.method === "POST") {
-    postedUrls.add(details.url);
-    setTimeout(() => postedUrls.delete(details.url), 30000);
+    postedUrls.set(details.url, formBodies.get(details.requestId) || null);
+    setTimeout(() => postedUrls.delete(details.url), 5 * 60 * 1000);
   }
   if (details.method !== "GET" || details.statusCode < 200 || details.statusCode > 299) return false;
   if (details.type !== "main_frame" && details.type !== "sub_frame") return false;
@@ -255,26 +346,44 @@ function isFileResponse(details) {
   return FILE_TYPE.test(headerOf(details, "content-type"));
 }
 
+// Alt held on the click: the user wants this one in the browser (content.js says so).
+let bypassUntil = 0;
+downloadsApi.runtime.onMessage.addListener((message) => {
+  if (message.type === "bypass") bypassUntil = Date.now() + 8000;
+});
+
+// A tab opened only to start a download is left blank once the app has the file.
+const freshTabs = new Set();
+downloadsApi.tabs.onCreated.addListener((tab) => { if (tab.openerTabId !== undefined) freshTabs.add(tab.id); });
+downloadsApi.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.url && change.url !== "about:blank") freshTabs.delete(tabId);
+});
+downloadsApi.tabs.onRemoved.addListener((tabId) => freshTabs.delete(tabId));
+
 async function offerResponse(details) {
+  if (Date.now() < bypassUntil) return { ok: false, reason: "excluded" };
   const { autoCapture, excludedSites } = await downloadsApi.storage.local.get(["autoCapture", "excludedSites"]);
-  const page = details.originUrl || details.documentUrl || "";
+  // Chromium names only the origin of the page; the tab still shows the page itself.
+  let page = details.originUrl || details.documentUrl || "";
+  if (!page && details.initiator && details.initiator !== "null") {
+    const tab = await downloadsApi.tabs.get(details.tabId).catch(() => null);
+    page = tab?.url?.startsWith(details.initiator + "/") ? tab.url : details.initiator + "/";
+  }
   if (autoCapture === false || siteIsExcluded(page, excludedSites) || siteIsExcluded(details.url, excludedSites)) {
     return { ok: false, reason: "excluded" };
   }
   return sendToApp(details.url, {
     referer: page,
     fileName: dispositionName(details),
-    cookies: await cookieHeaderFor(details.url),
+    cookies: await cookieHeaderFor(details.url, details),
     review: true,
   });
 }
 
 function offerOnce(details) {
-  const known = handledResponses.get(details.url);
-  if (known) return known;
   const answer = offerResponse(details);
   handledResponses.set(details.url, answer);
-  setTimeout(() => handledResponses.delete(details.url), 30000);
+  setTimeout(() => { if (handledResponses.get(details.url) === answer) handledResponses.delete(details.url); }, 30000);
   return answer;
 }
 
@@ -290,7 +399,11 @@ downloadsApi.webRequest.onHeadersReceived.addListener(
     // With the app closed the response is not held: the download starts, is paused and asked about.
     return getConfig()
       .then((config) => isAppReachable(config.port))
-      .then((up) => (up ? answer.then((r) => (r.ok ? { cancel: true } : {})) : {}));
+      .then((up) => (up ? answer.then((r) => {
+        if (!r.ok) return {};
+        if (details.type === "main_frame" && freshTabs.delete(details.tabId)) downloadsApi.tabs.remove(details.tabId).catch(() => {});
+        return { cancel: true };
+      }) : {}));
   },
   { urls: ["http://*/*", "https://*/*"] },
   canBlock ? ["responseHeaders", "blocking"] : ["responseHeaders"]
@@ -318,6 +431,8 @@ downloadsApi.downloads.onCreated.addListener(async (item) => {
   const url = item.finalUrl || item.url || "";
   // blob:, data: and file: exist only inside this browser; the app cannot fetch them.
   if (item.byExtensionId || !/^https?:/i.test(url)) return;
+  // An old entry being replayed or restored, not a download starting now.
+  if (Date.now() - Date.parse(item.startTime) > 10000) return;
   // Hold the browser's copy at once, as AB Download Manager does: otherwise a small file
   // finishes while the app is still answering and gets saved twice, or not handed over.
   // Everything below that decides "not ours" must let it go again.
@@ -336,19 +451,23 @@ async function handOver(item, url, hold) {
   if (autoCapture === false || siteIsExcluded(item.referrer, excludedSites) || siteIsExcluded(url, excludedSites)) {
     return release();
   }
-  if (postedUrls.has(url) || postedUrls.has(item.url)) return release();
+  const postData = postedUrls.has(url) ? postedUrls.get(url) : "";
+  if (Date.now() < bypassUntil || postData === null) return release();
   // Already offered at the response (above): wait for that answer instead of asking twice.
   const earlier = handledResponses.get(url) || handledResponses.get(item.url);
+  handledResponses.delete(url);
+  handledResponses.delete(item.url);
   const result = earlier
     ? await earlier
     : await sendToApp(url, {
         referer: item.referrer || "",
         fileName: browserName(item),
-        cookies: await cookieHeaderFor(url),
+        cookies: await cookieHeaderFor(url, { incognito: item.incognito, cookieStoreId: item.cookieStoreId }),
         review: true, // shown in the Add Download window; the browser's copy is cancelled once it is up
+        postData,
       });
   // App closed: the download stays paused and the user is asked, instead of the browser taking it.
-  if (!result.ok && result.reason === "app not running") return askToOpenApp(item.id);
+  if (!result.ok && result.reason === "app not running") return askToOpenApp(item.id, postData);
   if (!result.ok) return release(); // refused: the browser carries on as usual
   await hold;
   await dropBrowserCopy(item.id);
@@ -356,7 +475,7 @@ async function handOver(item, url, hold) {
 
 // The server's name for the file, else the browser's.
 function browserName(item) {
-  const name = serverNames.get(item.finalUrl || item.url) || (item.filename || "").split(/[\/]/).pop();
+  const name = serverNames.get(item.finalUrl || item.url) || (item.filename || "").split(/[\\/]/).pop();
   // "something.bin" is the browser saying it does not know; the app asks the server instead.
   return /\.(bin|part|crdownload)$/i.test(name) ? "" : name;
 }
@@ -373,12 +492,19 @@ async function letGo(id) {
     if (!canBlock || (item.paused && item.canResume)) return await downloadsApi.downloads.resume(id);
     if (item.state === "in_progress") return;
     // Firefox could not keep it: start it again as the extension, which is not captured.
-    await downloadsApi.downloads.download({ url: item.url });
+    const body = await heldForm(id);
+    const filename = browserName(item);
+    await downloadsApi.downloads.download(body
+      ? { url: item.url, method: "POST", body, headers: [{ name: "Content-Type", value: "application/x-www-form-urlencoded" }], ...(filename && { filename }) }
+      : { url: item.url, ...(filename && { filename }) });
     await downloadsApi.downloads.erase({ id });
   } catch (error) {}
 }
 
-async function askToOpenApp(id) {
+const heldForm = async (id) => (await downloadsApi.storage.session.get("form" + id))["form" + id] || "";
+
+async function askToOpenApp(id, postData) {
+  if (postData) await downloadsApi.storage.session.set({ ["form" + id]: postData });
   // Stops the browser's copy while the question is open.
   try { await downloadsApi.downloads.pause(id); } catch (error) {}
   const win = await downloadsApi.windows.create({ url: `offline.html#${id}`, type: "popup", width: 420, height: 240 });
@@ -401,8 +527,9 @@ async function retryHandOver(id) {
   const result = await sendToApp(url, {
     referer: item.referrer || "",
     fileName: browserName(item),
-    cookies: await cookieHeaderFor(url),
+    cookies: await cookieHeaderFor(url, { incognito: item.incognito, cookieStoreId: item.cookieStoreId }),
     review: true,
+    postData: await heldForm(id),
   });
   if (result.ok) {
     forget(id);
@@ -493,7 +620,7 @@ menus.onClicked.addListener(async (info, tab) => {
     const sent = await sendToApp(url, {
       referer: info.pageUrl || "",
       review: true, // chosen from the menu: show the Add Download window
-      cookies: /^https?:/i.test(url) ? await cookieHeaderFor(url) : "",
+      cookies: /^https?:/i.test(url) ? await cookieHeaderFor(url, { tabId: tab?.id, cookieStoreId: tab?.cookieStoreId, incognito: tab?.incognito }) : "",
     });
     if (!sent.ok) { result = sent; break; }
   }

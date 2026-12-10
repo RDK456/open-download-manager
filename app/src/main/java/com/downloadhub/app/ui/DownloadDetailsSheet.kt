@@ -216,6 +216,12 @@ fun DownloadDetailsSheet(
                 val error = com.downloadhub.app.ui.expressive.model.friendlyError(item.errorMessage)
                 Text(error.short, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)
                 Text(error.detail, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                val context = androidx.compose.ui.platform.LocalContext.current
+                com.downloadhub.app.ui.expressive.model.sourcePage(item.requestHeaders)?.let { page ->
+                    androidx.compose.material3.TextButton(onClick = { com.downloadhub.app.ui.browser.BrowserActivity.open(context, page) }) {
+                        Text("Open the page for a fresh link")
+                    }
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),

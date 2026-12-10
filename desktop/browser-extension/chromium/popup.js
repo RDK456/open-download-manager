@@ -139,7 +139,24 @@ async function renderMedia() {
     box.appendChild(row);
   }
 
-  items.filter((m) => filter === "All" || m.kind === filter).forEach((item) => {
+  const shown = items.filter((m) => filter === "All" || m.kind === filter);
+  if (shown.length > 1) {
+    // One press for the lot the chips are showing; they gather in the app's link grabber.
+    const all = el("button", "all", `Send all ${shown.length} to ODM`);
+    all.addEventListener("click", async () => {
+      all.disabled = true;
+      let sent = 0;
+      for (const item of shown) {
+        const result = await ext.runtime.sendMessage({ type: "queue-link", url: item.url, referer: item.page || tab.url || "", review: true });
+        if (!result || !result.ok) break;
+        all.textContent = `Sent ${++sent} of ${shown.length}`;
+      }
+      if (sent < shown.length) all.textContent = `Stopped after ${sent}: the app did not answer`;
+    });
+    box.appendChild(all);
+  }
+
+  shown.forEach((item) => {
     const row = el("div", "media");
     const thumb = el("div", "thumb" + (item.thumb && (item.kind === "Stream" || item.kind === "Video") ? " play" : ""));
     if (item.thumb) thumb.style.backgroundImage = `url("${item.thumb}")`;
@@ -200,3 +217,42 @@ async function setupSite() {
   });
 }
 setupSite();
+
+// ---- what the app is doing, with pause and resume -------------------------------------
+async function renderDownloads() {
+  const rows = await ext.runtime.sendMessage({ type: "downloads" }).catch(() => null);
+  const section = document.getElementById("inApp");
+  section.hidden = !Array.isArray(rows) || !rows.length;
+  if (section.hidden) return;
+  const box = document.getElementById("downloads");
+  // The list is redrawn every second; keep the button that has the keyboard.
+  const focused = document.activeElement && document.activeElement.dataset.id;
+  box.replaceChildren(...rows.map((d) => {
+    const row = el("div", "media");
+    const info = el("div", "info");
+    const done = d.status === "COMPLETED";
+    const running = d.status === "RUNNING" || d.status === "QUEUED" || d.status === "RESOLVING";
+    const meta = [done ? "Done" : d.status.charAt(0) + d.status.slice(1).toLowerCase(), done ? "" : d.percent + "%", d.speed && running ? formatSize(d.speed) + "/s" : ""];
+    info.append(el("div", "name", d.name), el("div", "meta", meta.filter(Boolean).join(" · ")));
+    row.appendChild(info);
+    if (!done) {
+      const bar = el("progress");
+      bar.max = 100;
+      bar.value = d.percent;
+      info.appendChild(bar);
+      const button = el("button", "", running ? "Pause" : "Resume");
+      button.dataset.id = d.id;
+      button.setAttribute("aria-label", (running ? "Pause " : "Resume ") + d.name);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        await ext.runtime.sendMessage({ type: "control", id: d.id, action: running ? "pause" : "resume" });
+        renderDownloads();
+      });
+      row.appendChild(button);
+    }
+    return row;
+  }));
+  if (focused) [...box.querySelectorAll("button")].find((b) => b.dataset.id === focused)?.focus();
+}
+renderDownloads();
+setInterval(renderDownloads, 1000);

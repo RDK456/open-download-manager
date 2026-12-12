@@ -26,7 +26,20 @@ class NewFeaturesTest {
     fun `a page an extractor failed on still counts as its page`() {
         assertTrue(VideoSites.claimed("ERROR: [Eporner] x: Failed to parse JSON"))
         assertTrue(!VideoSites.claimed("ERROR: No suitable extractor found for URL https://a.test/x"))
+        assertTrue(VideoSites.claimed("ERROR: 'NoneType' object is not subscriptable"))
         assertTrue(!VideoSites.claimed("ERROR: [generic] x: Unable to download webpage"))
+    }
+
+    @Test
+    fun `speed is read from a progress line`() {
+        assertEquals(5_452_595L, speedIn("[download]  45.2% of 250.00MiB at    5.20MiB/s ETA 00:26"))
+        assertEquals(0L, speedIn("[download]  45.2% of 250.00MiB at Unknown B/s ETA Unknown"))
+    }
+
+    @Test
+    fun `a site with a single sound file still offers it`() {
+        val formats = parseStreamFormats("""{"format_id":"0","ext":"mp3","url":"https://x.example/a"}""")
+        assertEquals(listOf("0"), offerAudioFormats(formats).map { it.formatId })
     }
 
     @Test

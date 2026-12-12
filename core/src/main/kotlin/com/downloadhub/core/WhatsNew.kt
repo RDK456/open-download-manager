@@ -9,12 +9,12 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "The app is now called Open Download Manager (ODM), with a new icon.",
-        "Files found in the browser list biggest first and keep their original titles.",
-        "Paste an Instagram, TikTok, Reddit or X link: pick a video quality or audio only.",
-        "Over 50 video sites read the same way, with plain reasons when one refuses.",
-        "The PC browser now matches the phone: tabs, history, bookmarks, ad blocking and pop-up control.",
-        "Search settings by typing what you're looking for."
+        "A video link pasted or shared into Add download goes to YT/Fetcher.",
+        "Fewer \"connection reset\" failures on networks that block sites.",
+        "Photo posts can be saved from YT/Fetcher.",
+        "PC: a mini window that stays on top, from the tray menu.",
+        "Android: use Wi-Fi and mobile data together, off by default.",
+        "Video downloads show their speed."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

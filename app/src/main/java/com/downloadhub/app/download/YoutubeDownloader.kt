@@ -104,7 +104,10 @@ class YoutubeDownloader(
         throw e
     } catch (e: Exception) {
         val reset = com.downloadhub.core.ResetBypass
-        if (reset.isReset(e.message) && reset.mark(url)) block() else throw e
+        // Once more even if the site is already marked: such networks reset now and then.
+        if (!reset.isReset(e.message)) throw e
+        reset.mark(url)
+        block()
     }
 
     private fun YoutubeDLRequest.addProxy(proxy: String?) {
@@ -200,7 +203,10 @@ class YoutubeDownloader(
             }
             val title = info.title?.takeIf { it.isNotBlank() }
                 ?: info.fulltitle?.takeIf { it.isNotBlank() }.orEmpty()
-            val all = com.downloadhub.core.fillUnknownSizes(com.downloadhub.core.tidyFormats(info.formats.orEmpty().mapNotNull { it.toStreamFormat(info.duration.toLong().takeIf { d -> d > 0 }) }))
+            val length = info.duration.toLong().takeIf { it > 0 }
+            val listed = info.formats.orEmpty().mapNotNull { it.toStreamFormat(length) }
+                .ifEmpty { listOfNotNull(info.onlyFormat(length)) }
+            val all = com.downloadhub.core.fillUnknownSizes(com.downloadhub.core.tidyFormats(listed))
             if (all.isEmpty()) {
                 return@withContext failedYouTubeFormats(
                     "No downloadable streams were offered for that link."
@@ -346,7 +352,7 @@ class YoutubeDownloader(
             YoutubeDL.getInstance().execute(
                 request = request,
                 processId = item.id,
-                callback = { progress, eta, _ ->
+                callback = { progress, eta, line ->
                     val now = System.currentTimeMillis()
                     if (now - lastCallback.get() >= 400L) {
                         lastCallback.set(now)
@@ -371,7 +377,7 @@ class YoutubeDownloader(
                                 estimatedBytes,
                                 estimatedTotal,
                                 safeProgress.toInt(),
-                                0,
+                                com.downloadhub.core.speedIn(line),
                                 eta,
                                 System.currentTimeMillis()
                             )

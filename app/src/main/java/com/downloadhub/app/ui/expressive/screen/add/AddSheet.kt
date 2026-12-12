@@ -188,7 +188,8 @@ fun AddSheet(
             Text("Add download", style = MaterialTheme.typography.headlineSmallEmphasized)
 
             // A whole video link pasted in goes to its tab without another tap.
-            var pastedPage by remember { mutableStateOf("") }
+            // Starts as the link the sheet opened with, so a shared one is looked at too.
+            var pastedPage by remember { mutableStateOf(link) }
             var reading by remember { mutableStateOf(false) }
             fun paste(text: String) {
                 edited = true

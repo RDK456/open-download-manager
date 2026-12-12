@@ -277,6 +277,11 @@ internal fun parseSize(value: String): Long {
     return (number * multiplier).toLong()
 }
 
+/** The speed in a yt-dlp progress line ("at 5.20MiB/s"), or 0 when it gives none. */
+fun speedIn(line: String): Long = SPEED_PATTERN.find(line)?.let { parseSize(it.groupValues[1]) } ?: 0L
+
+private val SPEED_PATTERN = Regex("""\bat\s+([0-9.]+\s*[KMGT]?i?B)/s""")
+
 private val SIZE_PATTERN = Regex("""([0-9]+(?:\.[0-9]+)?)\s*([KMGT]?i?B)""", RegexOption.IGNORE_CASE)
 
 private val SIZE_UNITS = mapOf(

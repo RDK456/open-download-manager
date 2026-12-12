@@ -108,7 +108,8 @@ data class StreamFormat(
 fun parseStreamFormats(json: String): List<StreamFormat> {
     val root = runCatching { parseJson(json) }.getOrElse { return emptyList() }
     val duration = root.number("duration").takeIf { it > 0L }
-    return tidyFormats(root.array("formats").mapNotNull { row ->
+    // A site with just one file gives no list: the answer itself is the format.
+    return tidyFormats(root.array("formats").ifEmpty { listOf(root) }.mapNotNull { row ->
         readStreamFormat(
             formatId = row.string("format_id"),
             ext = row.string("ext"),
@@ -167,7 +168,8 @@ fun readStreamFormat(
     val unknown = vcodec.isNullOrBlank() && acodec.isNullOrBlank()
     val single = unknown && !manifest && container in PLAIN_VIDEO
     val video = if (single) "unknown" else vcodec?.takeIf { it.isNotBlank() && it != "none" }
-    val audio = if (single) "unknown" else acodec?.takeIf { it.isNotBlank() && it != "none" }
+    val sound = unknown && !manifest && container in PLAIN_AUDIO
+    val audio = if (single || sound) "unknown" else acodec?.takeIf { it.isNotBlank() && it != "none" }
     if (video == null && audio == null) return null
     val edge = if (width > 0 && height > 0) minOf(width, height) else height
     val estimate = if (kbps > 0 && durationSec != null) kbps * 1000L * durationSec / 8 else null
@@ -219,6 +221,7 @@ fun fillUnknownSizes(formats: List<StreamFormat>, timeoutMs: Int = 5000): List<S
 }
 
 private val PLAIN_VIDEO = setOf("mp4", "m4v", "webm", "mov")
+private val PLAIN_AUDIO = setOf("mp3", "m4a", "aac", "ogg", "opus", "flac", "wav")
 
 /**
  * The video qualities worth offering, best first, one row per height.

@@ -83,7 +83,14 @@ object ResetBypass {
             client.getOutputStream().write("HTTP/1.1 307 Temporary Redirect\r\nLocation: $to\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
             return
         }
-        connect(host.removeSurrounding("[", "]"), if (uri.port > 0) uri.port else if (tunnel) 443 else 80).use { server ->
+        val upstream = try {
+            connect(host.removeSurrounding("[", "]"), if (uri.port > 0) uri.port else if (tunnel) 443 else 80)
+        } catch (e: IOException) {
+            // Said out loud: a connection that just closes reads like another reset.
+            client.getOutputStream().write("HTTP/1.1 502 Cannot reach the site\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            return
+        }
+        upstream.use { server ->
             server.tcpNoDelay = true
             val out = server.getOutputStream()
             if (tunnel) {

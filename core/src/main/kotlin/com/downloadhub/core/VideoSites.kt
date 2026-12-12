@@ -70,11 +70,13 @@ object VideoSites {
     )
 
     /**
-     * Whether a failed yt-dlp run still had an extractor for the page: its errors are tagged
-     * `ERROR: [Name]`, while a link no extractor claims gives an untagged one. Such a page
-     * belongs in the fetcher, which shows the error, not in the browser.
+     * Whether a failed yt-dlp run still had an extractor for the page. Only a link nobody claims
+     * says so; anything else that went wrong, a crash inside an extractor included, belongs in the
+     * fetcher, which shows the error, not in the browser.
      */
-    fun claimed(output: String): Boolean = Regex("""ERROR: \[(?!generic\])""").containsMatchIn(output)
+    fun claimed(output: String): Boolean = output.lineSequence().any {
+        it.startsWith("ERROR:") && "No suitable extractor" !in it && "Unsupported URL" !in it && !it.startsWith("ERROR: [generic]")
+    }
 
     /**
      * yt-dlp's refusal, said the way a person would want it. Unknown text passes through,

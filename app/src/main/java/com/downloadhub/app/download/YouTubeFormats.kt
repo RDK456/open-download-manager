@@ -9,6 +9,7 @@ import com.downloadhub.core.offerVideoFormats
 import com.downloadhub.core.parseYouTubeListing
 import com.downloadhub.core.youTubeIdFromUrl
 import com.yausername.youtubedl_android.mapper.VideoFormat
+import com.yausername.youtubedl_android.mapper.VideoInfo
 
 /**
  * What a YouTube link actually offers, with real sizes.
@@ -63,6 +64,15 @@ fun VideoFormat.toStreamFormat(durationSec: Long? = null): StreamFormat? =
         durationSec = durationSec,
         note = formatNote,
         url = url
+    )
+
+/** A site with just one file lists no formats: the answer itself is the one on offer. */
+fun VideoInfo.onlyFormat(durationSec: Long?): StreamFormat? =
+    com.downloadhub.core.readStreamFormat(
+        formatId = formatId, ext = ext, width = width, height = height, fps = 0,
+        vcodec = null, acodec = null, manifest = !manifestUrl.isNullOrBlank(),
+        size = fileSize, sizeApprox = fileSizeApproximate, kbps = 0,
+        durationSec = durationSec, note = null, url = url
     )
 
 /** Builds a listing from the extractor's formats: one row per height, best first. */

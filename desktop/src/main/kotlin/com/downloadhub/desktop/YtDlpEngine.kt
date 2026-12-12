@@ -732,7 +732,8 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
      */
     /** True the first time the network has reset this link's host: run it again, through the relay. */
     private fun resetBy(command: List<String>, output: String): Boolean =
-        ResetBypass.isReset(output) && command.lastOrNull { it.startsWith("http") }?.let(ResetBypass::mark) == true
+        // Once more even if the site is already marked: such networks reset now and then.
+        ResetBypass.isReset(output) && command.lastOrNull { it.startsWith("http") }?.also { ResetBypass.mark(it) } != null
 
     private fun runStreaming(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
         val result = streamOnce(args, targetDir, onProgress)

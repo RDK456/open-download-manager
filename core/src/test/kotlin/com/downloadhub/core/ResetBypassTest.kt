@@ -56,6 +56,14 @@ class ResetBypassTest {
     }
 
     @Test
+    fun `a site that cannot be reached says so`() {
+        ResetBypass.mark("https://nowhere.invalid/")
+        val relay = ResetBypass.proxyFor("https://nowhere.invalid/", null)!!
+        val connection = URL("http://other.invalid/x").openConnection(relay) as HttpURLConnection
+        assertEquals(502, connection.responseCode)
+    }
+
+    @Test
     fun `a request goes through the relay to the server and back`() {
         ServerSocket(0).use { server ->
             Thread {

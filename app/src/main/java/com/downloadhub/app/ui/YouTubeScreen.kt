@@ -544,7 +544,9 @@ private fun YouTubeSingleQuality(
             } else {
                 listing = found
                 if (found.allFormats.none { it.formatId == chosen?.formatId }) {
-                    chosen = found.videoFormats.firstOrNull()
+                    // Sound only: open on the tab that has something to pick.
+                    if (found.videoFormats.isEmpty()) audioOnly = true
+                    chosen = found.videoFormats.firstOrNull() ?: found.audioFormats.firstOrNull()
                 }
             }
         } catch (cancelled: CancellationException) {

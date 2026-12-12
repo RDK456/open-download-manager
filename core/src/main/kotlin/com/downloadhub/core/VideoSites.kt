@@ -26,7 +26,8 @@ object VideoSites {
         "sooplive.co.kr", "dlive.tv", "picarto.tv", "medal.tv", "livestreamfails.com", "newgrounds.com",
         "audiomack.com", "audius.co", "hearthis.at", "spreaker.com", "bandlab.com", "clyp.it",
         "vocaroo.com", "voca.ro", "capcut.com", "vidyard.com", "wistia.com", "gab.com", "truthsocial.com", "minds.com",
-        "pornhub.com", "pornhub.net", "pornhub.org"
+        "pornhub.com", "pornhub.net", "pornhub.org",
+        "eporner.com", "xvideos.com", "xnxx.com", "xhamster.com", "redtube.com", "youporn.com", "spankbang.com"
     )
 
     /** A path ending in a file type is the file itself (i.redd.it/x.jpg), not a page. */
@@ -41,6 +42,13 @@ object VideoSites {
         "pornhub.com" to Regex("""^/(view_video\.php|embed/\w+)"""),
         "pornhub.net" to Regex("""^/(view_video\.php|embed/\w+)"""),
         "pornhub.org" to Regex("""^/(view_video\.php|embed/\w+)"""),
+        "eporner.com" to Regex("""^/(video-\w+|hd-porn/\w+|embed/\w+)"""),
+        "xvideos.com" to Regex("""^/(video\.?\w+|embedframe/\w+)"""),
+        "xnxx.com" to Regex("""^/video-\w+"""),
+        "xhamster.com" to Regex("""^/(videos|movies)/[\w-]+"""),
+        "redtube.com" to Regex("""^/\d+"""),
+        "youporn.com" to Regex("""^/(watch|embed)/\d+"""),
+        "spankbang.com" to Regex("""^/\w+/(video|embed)\b"""),
         "youtu.be" to Regex("""^/[\w-]{6,}"""),
         "x.com" to Regex("""^/[^/]+/status/\d+"""),
         "twitter.com" to Regex("""^/[^/]+/status/\d+"""),
@@ -60,6 +68,13 @@ object VideoSites {
         "twitch.tv" to Regex("""^/(videos/\d+|[^/]+/clip/[\w-]+)"""),
         "streamable.com" to Regex("""^/\w+"""),
     )
+
+    /**
+     * Whether a failed yt-dlp run still had an extractor for the page: its errors are tagged
+     * `ERROR: [Name]`, while a link no extractor claims gives an untagged one. Such a page
+     * belongs in the fetcher, which shows the error, not in the browser.
+     */
+    fun claimed(output: String): Boolean = Regex("""ERROR: \[(?!generic\])""").containsMatchIn(output)
 
     /**
      * yt-dlp's refusal, said the way a person would want it. Unknown text passes through,

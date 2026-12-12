@@ -388,6 +388,10 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         _selectedId.value = id
     }
 
+    /** A web page some yt-dlp extractor reads. A file is never one. */
+    suspend fun readsAsVideo(link: String): Boolean =
+        com.downloadhub.core.PageScanner().isPage(link) && app.container.youtubeDownloader.reads(link)
+
     fun openEditor(seed: EditorSeed? = null) {
         val link = seed?.link.orEmpty()
         if (link.isNotBlank() && LinkParser.sourceFor(link) == DownloadSource.YOUTUBE) {

@@ -15,6 +15,21 @@ class NewFeaturesTest {
     }
 
     @Test
+    fun `a video page on a tube site goes to the fetcher`() {
+        val page = "https://www.eporner.com/video-mGKWVq7JTUA/some-title/"
+        assertEquals(DownloadSource.YOUTUBE, LinkParser.sourceFor(page))
+        assertTrue(VideoSites.isVideoPage(page))
+        assertEquals(DownloadSource.HTTP, LinkParser.sourceFor("https://static.eporner.com/a/b.mp4"))
+    }
+
+    @Test
+    fun `a page an extractor failed on still counts as its page`() {
+        assertTrue(VideoSites.claimed("ERROR: [Eporner] x: Failed to parse JSON"))
+        assertTrue(!VideoSites.claimed("ERROR: No suitable extractor found for URL https://a.test/x"))
+        assertTrue(!VideoSites.claimed("ERROR: [generic] x: Unable to download webpage"))
+    }
+
+    @Test
     fun `an X post gives its photos and not its video`() {
         val json = """{"text":"Two views https://t.co/x","mediaDetails":[
             {"type":"photo","media_url_https":"https://pbs.twimg.com/media/A.jpg"},

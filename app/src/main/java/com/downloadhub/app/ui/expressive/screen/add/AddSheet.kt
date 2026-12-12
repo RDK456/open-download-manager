@@ -115,6 +115,7 @@ fun AddSheet(
         queueId: String?
     ) -> Unit,
     onOpenYouTubeTab: (String) -> Unit,
+    readsAsVideo: suspend (String) -> Boolean,
     onPickTorrent: (Uri) -> Unit,
     onScanPage: (String) -> Unit,
     onRequestOptions: (HttpRequestOptions) -> Unit,
@@ -186,6 +187,29 @@ fun AddSheet(
         ) {
             Text("Add download", style = MaterialTheme.typography.headlineSmallEmphasized)
 
+            // A whole video link pasted in goes to its tab without another tap.
+            var pastedPage by remember { mutableStateOf("") }
+            var reading by remember { mutableStateOf(false) }
+            fun paste(text: String) {
+                edited = true
+                link = text
+                if (com.downloadhub.core.VideoSites.isVideoPage(text.trim())) onOpenYouTubeTab(text.trim())
+                else pastedPage = text
+            }
+            // A site not on our list: ask yt-dlp. Typing in the field again calls it off.
+            LaunchedEffect(pastedPage, link) {
+                val page = link.trim()
+                if (link != pastedPage || !page.startsWith("http", true) || page.any { it.isWhitespace() } ||
+                    LinkParser.sourceFor(page) != DownloadSource.HTTP
+                ) return@LaunchedEffect
+                reading = true
+                try {
+                    if (readsAsVideo(page)) onOpenYouTubeTab(page)
+                } finally {
+                    reading = false
+                }
+            }
+
             clipboardLink?.let { suggestion ->
                 Surface(shape = MaterialTheme.shapes.extraLarge, color = scheme.tertiaryContainer, contentColor = scheme.onTertiaryContainer) {
                     Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +217,7 @@ fun AddSheet(
                             Text("Link on your clipboard", style = MaterialTheme.typography.titleSmallEmphasized)
                             Text(suggestion, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
-                        TextButton({ edited = true; link = suggestion }) { Text("Use") }
+                        TextButton({ paste(suggestion) }) { Text("Use") }
                     }
                 }
             }
@@ -202,11 +226,7 @@ fun AddSheet(
             TextField(
                 value = link,
                 onValueChange = {
-                    edited = true
-                    // A whole video link pasted in goes to its tab without another tap.
-                    val pasted = it.length - link.length > 8
-                    link = it
-                    if (pasted && com.downloadhub.core.VideoSites.isVideoPage(it.trim())) onOpenYouTubeTab(it.trim())
+                    if (it.length - link.length > 8) paste(it) else { edited = true; link = it }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = TextFieldDefaults.roundedShape,
@@ -220,10 +240,10 @@ fun AddSheet(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { submit() }),
                 trailingIcon = {
-                    if (probing) Loader(Modifier.size(32.dp))
+                    if (probing || reading) Loader(Modifier.size(32.dp))
                     else IconButton({
                         val text = context.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                        if (!text.isNullOrBlank()) { edited = true; link = text }
+                        if (!text.isNullOrBlank()) paste(text)
                     }) { Icon(Lucide.ClipboardPaste, contentDescription = "Paste link") }
                 }
             )

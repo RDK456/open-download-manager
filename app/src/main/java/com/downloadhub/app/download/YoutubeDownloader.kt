@@ -177,7 +177,7 @@ class YoutubeDownloader(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            false
+            com.downloadhub.core.VideoSites.claimed(e.message.orEmpty())
         }
     }
 

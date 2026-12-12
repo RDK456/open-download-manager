@@ -809,6 +809,7 @@ fun DownloadHubApp(
                 freeBytes = viewModel::freeStorageBytes,
                 onDismiss = viewModel::closeEditor,
                 onAdd = viewModel::addLink,
+                readsAsVideo = viewModel::readsAsVideo,
                 onOpenYouTubeTab = { link ->
                     viewModel.closeEditor()
                     viewModel.setYouTubePrefill(link)

@@ -694,13 +694,17 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
      * Whether a yt-dlp extractor reads this page - any of them, so no site list
      * has to be kept here. The generic one is left out: it would claim any page with a player.
      */
-    fun reads(url: String): Boolean = tools.available && run(
-        listOf(
-            tools.ytDlp.absolutePath, "--use-extractors", "default,-generic", "--flat-playlist",
-            "--simulate", "--no-warnings", "--socket-timeout", "15", "--extractor-retries", "1", "--", url
-        ),
-        timeoutMinutes = 1
-    ).first == 0
+    fun reads(url: String): Boolean {
+        if (!tools.available) return false
+        val (code, output) = run(
+            listOf(
+                tools.ytDlp.absolutePath, "--use-extractors", "default,-generic", "--flat-playlist",
+                "--simulate", "--no-warnings", "--socket-timeout", "15", "--extractor-retries", "1", "--", url
+            ),
+            timeoutMinutes = 1
+        )
+        return code == 0 || com.downloadhub.core.VideoSites.claimed(output)
+    }
 
     /** `--add-header` for each header, plus an Origin matching the Referer when none is given. */
     private fun headerArgs(headers: Map<String, String>): List<String> {

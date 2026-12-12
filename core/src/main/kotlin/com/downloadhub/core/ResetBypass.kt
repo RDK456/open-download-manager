@@ -22,6 +22,9 @@ import java.util.concurrent.ConcurrentHashMap
 object ResetBypass {
     private val hosts = ConcurrentHashMap.newKeySet<String>()
 
+    /** Hosts that reset an https request, so https is what to ask them. */
+    private val secure = ConcurrentHashMap.newKeySet<String>()
+
     private val server: ServerSocket by lazy {
         ServerSocket(0, 64, InetAddress.getByName("127.0.0.1")).also { socket ->
             thread { while (true) socket.accept().let { client -> thread { client.use(::relay) } } }
@@ -38,7 +41,10 @@ object ResetBypass {
     private fun hostOf(url: String) = runCatching { URI(url.trim()).host?.lowercase(Locale.US) }.getOrNull()
 
     /** Remembers [url]'s host. True the first time, which is when a retry is worth making. */
-    fun mark(url: String): Boolean = hostOf(url)?.let { hosts.add(it) } == true
+    fun mark(url: String): Boolean = hostOf(url)?.let {
+        if (url.trim().startsWith("https:", ignoreCase = true)) secure.add(it)
+        hosts.add(it)
+    } == true
 
     private fun wants(url: String) = hostOf(url)?.let { it in hosts } == true
 
@@ -70,6 +76,13 @@ object ResetBypass {
         val tunnel = method == "CONNECT"
         val uri = URI(if (tunnel) "https://$target" else target)
         val host = uri.host ?: return
+        // Such a network answers plain http with its own block page, and yt-dlp asks for some
+        // of a site's data that way: send it back to ask over https, which the relay can carry.
+        if (!tunnel && uri.port <= 0 && host.lowercase(Locale.US) in secure) {
+            val to = "https:" + target.substringAfter(':')
+            client.getOutputStream().write("HTTP/1.1 307 Temporary Redirect\r\nLocation: $to\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+            return
+        }
         connect(host.removeSurrounding("[", "]"), if (uri.port > 0) uri.port else if (tunnel) 443 else 80).use { server ->
             server.tcpNoDelay = true
             val out = server.getOutputStream()

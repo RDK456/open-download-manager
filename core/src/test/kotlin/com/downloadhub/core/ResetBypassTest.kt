@@ -46,6 +46,16 @@ class ResetBypassTest {
     }
 
     @Test
+    fun `plain http to a host that reset https is sent back as https`() {
+        ResetBypass.mark("https://upgrade.test/page")
+        val relay = ResetBypass.proxyFor("http://upgrade.test/xhr?a=1", Proxy.NO_PROXY)!!
+        val connection = URL("http://upgrade.test/xhr?a=1").openConnection(relay) as HttpURLConnection
+        connection.instanceFollowRedirects = false
+        assertEquals(307, connection.responseCode)
+        assertEquals("https://upgrade.test/xhr?a=1", connection.getHeaderField("Location"))
+    }
+
+    @Test
     fun `a request goes through the relay to the server and back`() {
         ServerSocket(0).use { server ->
             Thread {

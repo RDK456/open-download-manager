@@ -150,7 +150,7 @@ fun YouTubePanel(
             OutlinedTextField(
                 value = link,
                 onValueChange = { link = it },
-                label = { Text("YouTube link", fontSize = 12.sp) },
+                label = { Text("Video or page link", fontSize = 12.sp) },
                 placeholder = {
                     Text(
                         "Video, playlist, album or channel",

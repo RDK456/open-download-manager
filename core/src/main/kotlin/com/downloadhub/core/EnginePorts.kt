@@ -62,6 +62,18 @@ interface WorkArea {
     fun scan(file: File)
 }
 
+/**
+ * Another way out to the internet, such as mobile data beside Wi-Fi. Every other connection of a
+ * split download goes through it.
+ */
+interface SecondRoute {
+    /** A connection through it, or null when it may not be used now (no network, limit reached). */
+    fun open(url: java.net.URL): java.net.URLConnection?
+
+    /** Counts what came through it. False once it has had enough. */
+    fun used(bytes: Long): Boolean
+}
+
 /** Settings the engine reads while transferring. */
 interface TransferPolicyProvider {
     suspend fun policyFor(id: String): TransferPolicy

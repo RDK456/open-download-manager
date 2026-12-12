@@ -389,6 +389,12 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
     }
 
     fun openEditor(seed: EditorSeed? = null) {
+        val link = seed?.link.orEmpty()
+        if (link.isNotBlank() && LinkParser.sourceFor(link) == DownloadSource.YOUTUBE) {
+            _editorSeed.value = null
+            _events.tryEmit(DownloadEvent.PickVideo(link))
+            return
+        }
         _editorSeed.value = seed ?: EditorSeed(
             link = "",
             source = DownloadSource.HTTP
@@ -622,6 +628,10 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
      */
     suspend fun fetchYouTubeListing(url: String): AppPlaylistFetch {
         val fetched = app.container.youtubeDownloader.fetchPlaylist(url)
+        if (fetched.error != null || fetched.entries.isEmpty()) {
+            val pictures = com.downloadhub.core.PhotoPosts.entries(url)
+            if (pictures.isNotEmpty()) return AppPlaylistFetch("Photos", pictures, false, null)
+        }
         // yt-dlp could not list it, but a helper may still fetch it: offer it to be queued.
         val standIn = fetched.error?.let { com.downloadhub.core.MediaHelpers.standIn(url) } ?: return fetched
         return AppPlaylistFetch(standIn.title, listOf(standIn), true, null)
@@ -662,13 +672,13 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
                 runCatching {
                     repository.create(
                         DownloadCreateRequest(
-                            source = DownloadSource.YOUTUBE,
+                            source = if (entry.photo) DownloadSource.HTTP else DownloadSource.YOUTUBE,
                             url = entry.url,
                             fileName = entry.title,
-                            category = if (audioOnly) {
-                                DownloadCategory.AUDIO
-                            } else {
-                                DownloadCategory.VIDEO
+                            category = when {
+                                entry.photo -> DownloadCategory.IMAGE
+                                audioOnly -> DownloadCategory.AUDIO
+                                else -> DownloadCategory.VIDEO
                             },
                             quality = quality.value,
                             audioFormat = AudioFormat.M4A.value

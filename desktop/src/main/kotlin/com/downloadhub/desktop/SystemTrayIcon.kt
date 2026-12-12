@@ -21,7 +21,8 @@ class SystemTrayIcon(
     private val onShow: () -> Unit,
     private val onPauseAll: () -> Unit,
     private val onResumeAll: () -> Unit,
-    private val onExit: () -> Unit
+    private val onExit: () -> Unit,
+    private val onMini: () -> Unit
 ) {
     private var trayIcon: java.awt.TrayIcon? = null
 
@@ -46,6 +47,7 @@ class SystemTrayIcon(
                 addActionListener { onExit() }
             }
             menu.add(show)
+            menu.add(MenuItem("Mini window").apply { addActionListener { onMini() } })
             menu.add(separator())
             menu.add(resume)
             menu.add(pause)

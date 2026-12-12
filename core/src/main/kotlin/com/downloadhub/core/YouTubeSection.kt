@@ -16,7 +16,9 @@ data class YouTubeEntry(
     /** The uploader where offered; flat listings usually offer it. */
     val uploader: String? = null,
     /** The page itself, for a video from any site but YouTube: its id makes no URL. */
-    val link: String? = null
+    val link: String? = null,
+    /** A picture of a post: [link] is the file itself, fetched without yt-dlp. */
+    val photo: Boolean = false
 ) {
     val url: String get() = link ?: "https://www.youtube.com/watch?v=$id"
 }

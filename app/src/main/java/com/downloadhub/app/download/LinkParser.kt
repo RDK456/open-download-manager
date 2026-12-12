@@ -18,8 +18,9 @@ object LinkParser {
         return when {
             normalized.startsWith("magnet:") -> DownloadSource.TORRENT
             isYouTube(normalized) -> DownloadSource.YOUTUBE
-            // Instagram, TikTok, Reddit, X...: a page with a video, read by yt-dlp.
-            com.downloadhub.core.VideoSites.isVideoSite(normalized) -> DownloadSource.YOUTUBE
+            // Video sites and stream playlists: the same answer as the PC gives.
+            com.downloadhub.core.LinkParser.sourceFor(normalized) == com.downloadhub.core.DownloadSource.YOUTUBE ->
+                DownloadSource.YOUTUBE
             normalized.substringBefore('?').endsWith(".torrent", ignoreCase = true) ->
                 DownloadSource.TORRENT
             else -> DownloadSource.HTTP
@@ -115,15 +116,8 @@ object LinkParser {
     fun fileNameFrom(url: String, contentDisposition: String? = null, mimeType: String? = null): String =
         com.downloadhub.core.LinkParser.fileNameFrom(url, contentDisposition, mimeType)
 
-    fun sanitizeFileName(value: String, fallback: String = "download"): String {
-        val cleaned = value
-            .replace(Regex("[\\x00-\\x1F\\x7F]"), "")
-            .replace(Regex("[\\\\/:*?\"<>|]"), "_")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-            .trim('.')
-        return cleaned.take(180).ifBlank { fallback }
-    }
+    fun sanitizeFileName(value: String, fallback: String = "download"): String =
+        com.downloadhub.core.LinkParser.sanitizeFileName(value, fallback)
 
     private fun extensionForMime(mimeType: String?): String = when {
         mimeType == null -> ""

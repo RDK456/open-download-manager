@@ -31,17 +31,21 @@ class SpeedLimiter {
      * limit applies to the whole app rather than one connection.
      */
     suspend fun acquire(bytes: Int) {
-        val requested = bytes.toLong().coerceAtLeast(1L)
-        while (true) {
+        var left = bytes.toLong().coerceAtLeast(1L)
+        while (left > 0) {
             val waitMillis = mutex.withLock {
                 val limit = limitBytesPerSecond
                 if (limit <= 0L) {
+                    left = 0
                     return@withLock 0L
                 }
+                // The bucket holds one second's worth, so a bigger read is paid in parts.
+                val requested = minOf(left, limit)
                 refill(limit)
                 val available = tokens.get()
                 if (available >= requested) {
                     tokens.addAndGet(-requested)
+                    left -= requested
                     0L
                 } else {
                     val missing = requested - available
@@ -50,8 +54,7 @@ class SpeedLimiter {
                     (missing * 1000L / limit).coerceIn(25L, 2_000L)
                 }
             }
-            if (waitMillis <= 0L) return
-            delay(waitMillis)
+            if (waitMillis > 0L) delay(waitMillis)
         }
     }
 

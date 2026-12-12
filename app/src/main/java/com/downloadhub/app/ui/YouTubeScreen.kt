@@ -182,7 +182,7 @@ fun YouTubeScreen(
             value = link,
             onValueChange = { link = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("YouTube link") },
+            label = { Text("Video or page link") },
             placeholder = { Text("Video, playlist, album or channel") },
             singleLine = true,
             trailingIcon = {

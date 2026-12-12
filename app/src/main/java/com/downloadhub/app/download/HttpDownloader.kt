@@ -27,7 +27,8 @@ class HttpDownloader(
     private val dao: DownloadDao,
     private val storage: DownloadStorage,
     private val settings: SettingsRepository,
-    private val speedLimiter: SpeedLimiter
+    private val speedLimiter: SpeedLimiter,
+    private val mobile: MobileRoute? = null
 ) {
     // The shared engine's store is not suspending; Room's is. The engine calls it from
     // its own IO thread, so blocking there for a single-row update is fine.
@@ -60,24 +61,39 @@ class HttpDownloader(
     private val policies = object : TransferPolicyProvider {
         override suspend fun policyFor(id: String): TransferPolicy {
             val current = settings.currentDownloadSettings()
+            val advanced = settings.currentAdvanced()
+            val site = dao.getById(id)?.url?.let {
+                com.downloadhub.core.SiteRules.connectionsFor(it, advanced.siteConnections.lines())
+            }
+            val boost = advanced.mobileBoost && !current.wifiOnly && !current.vpnOnly &&
+                advanced.proxy.toProxy().let { it == null || it == java.net.Proxy.NO_PROXY }
             return TransferPolicy(
                 maxRetries = current.maxRetries,
                 speedLimitBytesPerSecond = current.speedLimitBytesPerSecond,
                 useSpeedLimit = current.isSpeedLimited,
-                connections = current.connectionsPerDownload,
-                proxy = settings.currentAdvanced().proxy.toProxy()
+                connections = site ?: current.connectionsPerDownload,
+                proxy = advanced.proxy.toProxy(),
+                second = mobile?.takeIf { boost }?.apply { limitBytes = advanced.mobileLimitMb * 1_000_000L }
             )
         }
     }
 
     suspend fun download(item: DownloadEntity) {
         val treeUri = settings.currentDestinationTreeUri()
-        com.downloadhub.core.HttpDownloader(
-            store = store,
-            area = area,
-            policies = policies,
-            speedLimiter = speedLimiter,
-            destinationTreeUri = { treeUri }
-        ).download(item.toCoreItem())
+        // Mobile data is asked for only while a download that may use it is running.
+        val boosting = settings.currentAdvanced().mobileBoost
+        if (boosting) mobile?.hold()
+        try {
+            if (boosting) mobile?.await()
+            com.downloadhub.core.HttpDownloader(
+                store = store,
+                area = area,
+                policies = policies,
+                speedLimiter = speedLimiter,
+                destinationTreeUri = { treeUri }
+            ).download(item.toCoreItem())
+        } finally {
+            if (boosting) mobile?.release()
+        }
     }
 }

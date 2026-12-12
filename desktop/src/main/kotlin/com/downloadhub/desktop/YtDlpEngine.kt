@@ -1,5 +1,6 @@
 package com.downloadhub.desktop
 
+import com.downloadhub.core.ResetBypass
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -399,7 +400,8 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
 
     /** Every yt-dlp run goes through the proxy chosen in Settings; ffmpeg runs are left alone. */
     private fun withProxy(command: List<String>): List<String> {
-        val chosen = proxy()
+        val url = command.lastOrNull { it.startsWith("http") }
+        val chosen = if (url == null) proxy() else ResetBypass.ytDlpArg(url, proxy())
         if (chosen == null || command.firstOrNull() != tools.ytDlp.absolutePath) return command
         return listOf(command.first(), "--proxy", chosen) + command.drop(1)
     }
@@ -724,7 +726,16 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
      * line nor a byte means the transfer is wedged, and the row and the thread
      * are released instead of held for ever.
      */
+    /** True the first time the network has reset this link's host: run it again, through the relay. */
+    private fun resetBy(command: List<String>, output: String): Boolean =
+        ResetBypass.isReset(output) && command.lastOrNull { it.startsWith("http") }?.let(ResetBypass::mark) == true
+
     private fun runStreaming(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
+        val result = streamOnce(args, targetDir, onProgress)
+        return if (!result.success && resetBy(args, result.message)) streamOnce(args, targetDir, onProgress) else result
+    }
+
+    private fun streamOnce(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
         val process = ProcessBuilder(withProxy(args)).redirectErrorStream(true).start()
         val progressRegex = Regex("\\[download\\]\\s+([0-9.]+)%")
         val tail = StringBuilder()
@@ -950,6 +961,11 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
      * the Unix `timeout` command does.
      */
     internal fun run(command: List<String>, timeoutMinutes: Long): Pair<Int, String> {
+        val result = runOnce(command, timeoutMinutes)
+        return if (result.first != 0 && resetBy(command, result.second)) runOnce(command, timeoutMinutes) else result
+    }
+
+    private fun runOnce(command: List<String>, timeoutMinutes: Long): Pair<Int, String> {
         return runCatching {
             val process = ProcessBuilder(withProxy(command)).redirectErrorStream(true).start()
             val output = StringBuilder()

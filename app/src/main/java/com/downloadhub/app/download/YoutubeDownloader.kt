@@ -94,7 +94,18 @@ class YoutubeDownloader(
     suspend fun latestStableVersion(): String? = YtDlpUpdateChecker().latestStableVersion()
 
     /** The proxy chosen in Settings, for every yt-dlp request. */
-    private suspend fun proxyArg(): String? = settings.currentAdvanced().proxy.ytDlpArg()
+    private suspend fun proxyArg(url: String): String? =
+        com.downloadhub.core.ResetBypass.ytDlpArg(url, settings.currentAdvanced().proxy.ytDlpArg())
+
+    /** A network that resets this site: once more, through the relay. [block] must ask [proxyArg] itself. */
+    private suspend fun <T> retryingReset(url: String, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        val reset = com.downloadhub.core.ResetBypass
+        if (reset.isReset(e.message) && reset.mark(url)) block() else throw e
+    }
 
     private fun YoutubeDLRequest.addProxy(proxy: String?) {
         proxy?.let { addOption("--proxy", it) }
@@ -112,16 +123,18 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
-            val proxy = proxyArg()
-            val request = YoutubeDLRequest(url).apply {
-                addProxy(proxy)
-                addOption("--dump-single-json")
-                addOption("--flat-playlist")
-                addOption("--no-warnings")
-                addOption("--no-playlist")
-                addOption("--socket-timeout", "30")
+            val out = retryingReset(url) {
+                val proxy = proxyArg(url)
+                val request = YoutubeDLRequest(url).apply {
+                    addProxy(proxy)
+                    addOption("--dump-single-json")
+                    addOption("--flat-playlist")
+                    addOption("--no-warnings")
+                    addOption("--no-playlist")
+                    addOption("--socket-timeout", "30")
+                }
+                YoutubeDL.getInstance().execute(request, null, null).out
             }
-            val out = YoutubeDL.getInstance().execute(request, null, null).out
             val listing = out?.let { com.downloadhub.core.parseYouTubeListing(it) }
             if (listing == null || listing.isEmpty) {
                 return@withContext AppPlaylistFetch(
@@ -148,16 +161,18 @@ class YoutubeDownloader(
     suspend fun reads(url: String): Boolean = withContext(Dispatchers.IO) {
         try {
             ensureInitialized()
-            val proxy = proxyArg()
-            val request = YoutubeDLRequest(url).apply {
-                addProxy(proxy)
-                addOption("--use-extractors", "default,-generic")
-                addOption("--flat-playlist")
-                addOption("--simulate")
-                addOption("--socket-timeout", "15")
-                addOption("--extractor-retries", "1")
+            retryingReset(url) {
+                val proxy = proxyArg(url)
+                val request = YoutubeDLRequest(url).apply {
+                    addProxy(proxy)
+                    addOption("--use-extractors", "default,-generic")
+                    addOption("--flat-playlist")
+                    addOption("--simulate")
+                    addOption("--socket-timeout", "15")
+                    addOption("--extractor-retries", "1")
+                }
+                YoutubeDL.getInstance().execute(request, null, null)
             }
-            YoutubeDL.getInstance().execute(request, null, null)
             true
         } catch (e: CancellationException) {
             throw e
@@ -179,8 +194,10 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
-            val proxy = proxyArg()
-            val info = YoutubeDL.getInstance().getInfo(YoutubeDLRequest(url).apply { addProxy(proxy) })
+            val info = retryingReset(url) {
+                val proxy = proxyArg(url)
+                YoutubeDL.getInstance().getInfo(YoutubeDLRequest(url).apply { addProxy(proxy) })
+            }
             val title = info.title?.takeIf { it.isNotBlank() }
                 ?: info.fulltitle?.takeIf { it.isNotBlank() }.orEmpty()
             val all = com.downloadhub.core.fillUnknownSizes(com.downloadhub.core.tidyFormats(info.formats.orEmpty().mapNotNull { it.toStreamFormat(info.duration.toLong().takeIf { d -> d > 0 }) }))
@@ -231,7 +248,7 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
-            fetch(item, serviceScope)
+            retryingReset(item.url) { fetch(item, serviceScope) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (cancelled: YoutubeDL.CanceledException) {
@@ -271,7 +288,7 @@ class YoutubeDownloader(
     }
 
     private suspend fun fetch(item: DownloadEntity, serviceScope: CoroutineScope, viaHelper: Boolean = false) = coroutineScope {
-        val proxy = proxyArg()
+        val proxy = proxyArg(item.url)
         val info = YoutubeDL.getInstance().getInfo(
             YoutubeDLRequest(item.url).apply {
                 addProxy(proxy)

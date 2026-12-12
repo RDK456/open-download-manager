@@ -180,5 +180,7 @@ data class TransferPolicy(
      * The proxy to go through. Null follows the system's proxy selector; Proxy.NO_PROXY
      * goes direct. See [ProxySetting.toProxy].
      */
-    val proxy: java.net.Proxy? = null
+    val proxy: java.net.Proxy? = null,
+    /** Used beside the normal network by a split download; null for one network. */
+    val second: SecondRoute? = null
 )

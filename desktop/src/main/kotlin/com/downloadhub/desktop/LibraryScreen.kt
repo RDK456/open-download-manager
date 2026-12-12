@@ -1193,7 +1193,7 @@ private fun CategoryRail(
                 RailEntry.YouTube -> RailRow(
                     // Not "YouTube": the Kinds heading has a YouTube row that filters the
                     // list, and two rows with one name did two different things.
-                    label = "Get from YouTube",
+                    label = "YT/Fetcher",
                     count = 0,
                     selected = youTubeOpen,
                     icon = DlmIcons.YouTube,

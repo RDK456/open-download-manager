@@ -1498,6 +1498,13 @@ class DesktopController(
                                 (failed.message?.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty())
                         )
                     }
+                if (fetched.error != null || fetched.entries.isEmpty()) {
+                    val pictures = com.downloadhub.core.PhotoPosts.entries(url)
+                    if (pictures.isNotEmpty()) {
+                        done(YtDlpEngine.PlaylistFetch("Photos", pictures, false, null))
+                        return@launch
+                    }
+                }
                 val standIn = fetched.error?.let { com.downloadhub.core.MediaHelpers.standIn(url) }
                 done(if (standIn == null) fetched else YtDlpEngine.PlaylistFetch(standIn.title, listOf(standIn), true, null))
             }
@@ -1795,8 +1802,8 @@ class DesktopController(
                 // is chosen after queueing. Zero leaves the row's bar honest rather
                 // than moving against a total nobody stated.
                 totalBytes = 0L,
-                // yt-dlp listed it, so yt-dlp fetches it, whatever the site.
-                asStream = true
+                // yt-dlp listed it, so yt-dlp fetches it, whatever the site. A picture is a plain file.
+                asStream = !entry.photo
             )
             queued++
         }

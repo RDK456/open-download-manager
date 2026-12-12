@@ -241,11 +241,12 @@ object LinkParser {
         val fragment = runCatching { URI(url).fragment }.getOrNull().orEmpty()
         if (Regex(""".+\.[A-Za-z0-9]{1,5}""").matches(fragment)) return sanitizeFileName(fragment)
 
-        val path = runCatching { URI(url).path }.getOrNull().orEmpty()
+        // The raw path: decoding it here, once, keeps a "+" a "+" and "%25" a "%".
+        val path = runCatching { URI(url).rawPath }.getOrNull().orEmpty()
         val pathName = path.substringAfterLast('/')
         if (pathName.isNotBlank()) {
             val decoded = runCatching {
-                URLDecoder.decode(pathName, StandardCharsets.UTF_8.name())
+                URLDecoder.decode(pathName.replace("+", "%2B"), StandardCharsets.UTF_8.name())
             }.getOrDefault(pathName)
             return sanitizeFileName(decoded)
         }
@@ -339,8 +340,19 @@ object LinkParser {
             .replace(Regex("\\s+"), " ")
             .trim()
             .trim('.')
-        return cleaned.take(180).ifBlank { fallback }
+        if (cleaned.isBlank()) return fallback
+        // Cut the stem, never the type. Linux and Android count bytes, not letters.
+        val dot = cleaned.lastIndexOf('.')
+        val type = if (dot > 0 && cleaned.length - dot <= 16) cleaned.substring(dot) else ""
+        var stem = cleaned.dropLast(type.length).take(180 - type.length)
+        while ((stem + type).toByteArray(Charsets.UTF_8).size > 200) stem = stem.dropLast(1)
+        if (stem.lastOrNull()?.isHighSurrogate() == true) stem = stem.dropLast(1)
+        val name = stem.trimEnd(' ', '.') + type
+        return if (name.substringBefore('.').uppercase(Locale.US) in RESERVED_NAMES) "_$name" else name
     }
+
+    /** Device names Windows will not let a file have, whatever its extension. */
+    private val RESERVED_NAMES = setOf("CON", "PRN", "AUX", "NUL") + (1..9).flatMap { listOf("COM$it", "LPT$it") }
 
     private fun extensionForMime(mimeType: String?): String = when {
         mimeType == null -> ""

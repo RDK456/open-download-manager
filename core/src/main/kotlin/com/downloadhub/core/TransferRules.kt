@@ -270,11 +270,15 @@ object DuplicateRules {
         return existing.any { other ->
             other.id != candidate.id &&
                 other.source != DownloadSource.TORRENT &&
-                normaliseLink(other.url).equals(candidateLink, ignoreCase = true)
+                normaliseLink(other.url) == candidateLink
         }
     }
 
     /** Links compared by what they name, not by how they are spelled. */
-    private fun normaliseLink(url: String): String =
-        url.trim().lowercase().substringBefore('#')
+    private fun normaliseLink(url: String): String {
+        val link = url.trim().substringBefore('#')
+        // Only the scheme and host ignore case; "v=abC" and "v=ABc" are two videos.
+        val path = link.indexOf('/', link.indexOf("://").let { if (it < 0) 0 else it + 3 })
+        return if (path < 0) link.lowercase() else link.substring(0, path).lowercase() + link.substring(path)
+    }
 }

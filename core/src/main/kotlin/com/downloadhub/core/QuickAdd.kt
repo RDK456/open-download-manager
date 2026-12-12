@@ -54,7 +54,8 @@ object HttpProbe {
 
     private fun ask(url: String, headers: Map<String, String>, proxy: Proxy?, ranged: Boolean): Result<LinkProbe> = runCatching {
         val target = URL(HostResolver.resolve(url, proxy))
-        val connection = (proxy?.let { target.openConnection(it) } ?: target.openConnection()) as HttpURLConnection
+        val via = ResetBypass.proxyFor(url, proxy)
+        val connection = (via?.let { target.openConnection(it) } ?: target.openConnection()) as HttpURLConnection
         try {
             connection.instanceFollowRedirects = true
             connection.connectTimeout = 15_000

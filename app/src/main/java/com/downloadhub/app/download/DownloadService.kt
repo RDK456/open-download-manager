@@ -90,7 +90,7 @@ class DownloadService : Service() {
         isAlive = true
         app = application as DownloadHubApplication
         val settings = app.container.settings
-        httpDownloader = HttpDownloader(dao, app.container.storage, settings, app.container.speedLimiter)
+        httpDownloader = HttpDownloader(dao, app.container.storage, settings, app.container.speedLimiter, MobileRoute(applicationContext))
         youtubeDownloader = app.container.youtubeDownloader
         // Named, because TorrentEngine also takes an optional native-library
         // directory and a trailing lambda would bind to the wrong one.

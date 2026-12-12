@@ -201,7 +201,13 @@ fun AddSheet(
             val invalid = check as? LinkCheck.Invalid
             TextField(
                 value = link,
-                onValueChange = { edited = true; link = it },
+                onValueChange = {
+                    edited = true
+                    // A whole video link pasted in goes to its tab without another tap.
+                    val pasted = it.length - link.length > 8
+                    link = it
+                    if (pasted && com.downloadhub.core.VideoSites.isVideoPage(it.trim())) onOpenYouTubeTab(it.trim())
+                },
                 modifier = Modifier.fillMaxWidth(),
                 shape = TextFieldDefaults.roundedShape,
                 colors = TextFieldDefaults.tonalColors(),
@@ -243,8 +249,8 @@ fun AddSheet(
                     )
                 )
                 is LinkCheck.YouTube -> {
-                    NoteCard(AddNote(NoteLevel.INFO, "A video link", "The YouTube tab reads it and lists every video quality and audio format."))
-                    Button({ onOpenYouTubeTab(link.trim()) }, Modifier.fillMaxWidth()) { Text("Open in YouTube tab") }
+                    NoteCard(AddNote(NoteLevel.INFO, "A video link", "The YT/Fetcher tab reads it and lists every video quality and audio format."))
+                    Button({ onOpenYouTubeTab(link.trim()) }, Modifier.fillMaxWidth()) { Text("Open in YT/Fetcher") }
                 }
                 else -> Unit
             }

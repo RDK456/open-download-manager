@@ -1,0 +1,65 @@
+package com.downloadhub.core
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.Proxy
+import java.net.ServerSocket
+import java.net.URL
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ResetBypassTest {
+    @Test
+    fun `the greeting goes out as two records with the name cut`() {
+        val body = "....blocked.example....".toByteArray()
+        val record = byteArrayOf(22, 3, 1, 0, body.size.toByte()) + body
+        val out = ByteArrayOutputStream()
+        ResetBypass.splitGreeting(ByteArrayInputStream(record), out, "blocked.example")
+        val sent = out.toByteArray()
+        val first = sent[4].toInt()
+        assertEquals(22, sent[5 + first].toInt())
+        assertFalse(String(sent).contains("blocked.example"))
+        assertArrayEquals(body, sent.copyOfRange(5, 5 + first) + sent.copyOfRange(10 + first, sent.size))
+    }
+
+    @Test
+    fun `bytes that are not a greeting pass unchanged`() {
+        val out = ByteArrayOutputStream()
+        ResetBypass.splitGreeting(ByteArrayInputStream("GET".toByteArray()), out, "a.test")
+        assertEquals("GET", out.toString())
+    }
+
+    @Test
+    fun `only a marked host uses the relay, once, and never over the user's proxy`() {
+        assertTrue(ResetBypass.isReset("ERROR: Unable to download webpage: [Errno 104] Connection reset by peer"))
+        assertFalse(ResetBypass.isReset("HTTP Error 403: Forbidden"))
+        assertNull(ResetBypass.proxyFor("https://unmarked.test/a", null))
+        assertTrue(ResetBypass.mark("https://marked.test/a"))
+        assertFalse(ResetBypass.mark("https://marked.test/b"))
+        assertEquals("socks5h://mine:1", ResetBypass.ytDlpArg("https://marked.test/a", "socks5h://mine:1"))
+        assertTrue(ResetBypass.ytDlpArg("https://marked.test/a", "")!!.startsWith("http://127.0.0.1:"))
+    }
+
+    @Test
+    fun `a request goes through the relay to the server and back`() {
+        ServerSocket(0).use { server ->
+            Thread {
+                server.accept().use {
+                    val reader = it.getInputStream().bufferedReader()
+                    while (!reader.readLine().isNullOrEmpty()) Unit
+                    it.getOutputStream().write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok".toByteArray())
+                }
+            }.apply { isDaemon = true }.start()
+            val url = "http://127.0.0.1:${server.localPort}/x"
+            ResetBypass.mark(url)
+            val relay = ResetBypass.proxyFor(url, Proxy.NO_PROXY)!!
+            val connection = URL(url).openConnection(relay) as HttpURLConnection
+            assertEquals("ok", connection.inputStream.bufferedReader().readText())
+        }
+    }
+}

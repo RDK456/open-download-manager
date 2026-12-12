@@ -131,13 +131,7 @@ class DownloadEngine(
             val effective = com.downloadhub.core.TransferRules.effectiveSpeedLimit(own, current.effectiveDownloadLimit())
             val item = store.get(id)
             val queueRetries = item?.let { current.queue(it.queueId).retries } ?: -1
-            val host = item?.let { runCatching { java.net.URI(it.url).host }.getOrNull() }?.lowercase()
-            val perServer = host?.let { h ->
-                current.serverConnections.firstNotNullOfOrNull { entry ->
-                    val (name, count) = entry.split('=', limit = 2).map { it.trim() }.let { it[0] to it.getOrNull(1)?.toIntOrNull() }
-                    count?.takeIf { name.isNotEmpty() && (h == name.lowercase() || h.endsWith("." + name.lowercase())) }
-                }
-            }
+            val perServer = item?.let { com.downloadhub.core.SiteRules.connectionsFor(it.url, current.serverConnections) }
             return TransferPolicy(
                 maxRetries = if (queueRetries >= 0) queueRetries else current.maxRetries,
                 speedLimitBytesPerSecond = effective,

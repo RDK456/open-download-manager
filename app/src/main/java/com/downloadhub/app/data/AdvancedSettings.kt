@@ -36,7 +36,13 @@ data class AdvancedSettings(
     /** A copy of the chosen blocklist in the app's own files. */
     val ipFilterPath: String = "",
     /** Jackett / Prowlarr Torznab endpoints, one `Name | URL | key` per line. */
-    val indexers: String = ""
+    val indexers: String = "",
+    /** One `host=connections` per line. */
+    val siteConnections: String = "",
+    /** Split a download over Wi-Fi and mobile data at once. */
+    val mobileBoost: Boolean = false,
+    /** Mobile data the boost may use in a day. */
+    val mobileLimitMb: Int = 500
 ) {
     fun altActive(now: LocalDateTime = LocalDateTime.now()): Boolean =
         altEnabled || QueueRules.isWithin(QueueSchedule(altScheduleEnabled, altDays, altStart, altStop), now)
@@ -77,6 +83,9 @@ data class AdvancedSettings(
         add("ipFilter=$ipFilterEnabled")
         add("ipFilterPath=$ipFilterPath")
         add("indexers=" + indexers.replace("\n", "\u001F"))
+        add("siteConnections=" + siteConnections.replace("\n", "\u001F"))
+        add("mobileBoost=$mobileBoost")
+        add("mobileLimitMb=$mobileLimitMb")
         categoryRules.forEach { rule ->
             add(
                 "rule=" + listOf(rule.name, rule.extensions.joinToString(","), rule.folder)
@@ -125,7 +134,10 @@ data class AdvancedSettings(
                 anonymous = bool("anonymous", d.anonymous),
                 ipFilterEnabled = bool("ipFilter", d.ipFilterEnabled),
                 ipFilterPath = values["ipFilterPath"].orEmpty(),
-                indexers = values["indexers"].orEmpty().replace("\u001F", "\n")
+                indexers = values["indexers"].orEmpty().replace("\u001F", "\n"),
+                siteConnections = values["siteConnections"].orEmpty().replace("\u001F", "\n"),
+                mobileBoost = bool("mobileBoost", d.mobileBoost),
+                mobileLimitMb = int("mobileLimitMb", d.mobileLimitMb)
             )
         }
     }

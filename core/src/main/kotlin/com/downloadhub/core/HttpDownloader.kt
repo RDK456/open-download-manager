@@ -9,6 +9,7 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -41,11 +42,28 @@ class HttpDownloader(
     /** Resolved destination folder; null means the platform default. */
     private val destinationTreeUri: () -> String? = { null }
 ) {
-    suspend fun download(item: DownloadItem) = withContext(Dispatchers.IO) {
+    suspend fun download(item: DownloadItem) {
+        try {
+            transfer(item)
+        } catch (e: IOException) {
+            when {
+                // A network that resets this site: once more, through the relay.
+                ResetBypass.isReset(e.message) && ResetBypass.mark(item.url) -> download(item)
+                // Some servers turn away any program they do not know: ask once as a browser.
+                // A form is not sent twice.
+                (e as? HttpStatusException)?.code == 403 && item.userAgent == null && item.request.body.isEmpty() ->
+                    download(item.copy(userAgent = BROWSER_AGENT))
+                else -> throw e
+            }
+        }
+    }
+
+    private suspend fun transfer(item: DownloadItem) = withContext(Dispatchers.IO) {
         val work = area.workFile(item.id)
         val policy = runCatching { policies.policyFor(item.id) }.getOrDefault(TransferPolicy())
         val connections = policy.connections
         proxy = policy.proxy
+        second = policy.second
         if (item.url.startsWith("ftp://", ignoreCase = true)) {
             downloadFtp(item, work)
             return@withContext
@@ -59,6 +77,7 @@ class HttpDownloader(
             return@withContext
         }
         var attempt = 0
+        var drops = 0
         var restart = form
         var named = item
 
@@ -92,9 +111,7 @@ class HttpDownloader(
                     if (attempt < 2) continue
                 }
 
-                if (responseCode !in 200..299) {
-                    throw IOException("Server returned HTTP $responseCode")
-                }
+                if (responseCode !in 200..299) throw HttpStatusException(responseCode)
 
                 if (existing == 0L && isWebPage(connection.contentType, connection.getHeaderField("Content-Disposition"), item.url, item.fileName)) {
                     throw WebPageException()
@@ -144,6 +161,7 @@ class HttpDownloader(
                 var windowBytes = 0L
                 var lastUpdate = 0L
 
+                try {
                 connection.inputStream.use { input ->
                     FileOutputStream(work, append).use { output ->
                         // A larger read buffer keeps the socket busy on fast links.
@@ -185,6 +203,15 @@ class HttpDownloader(
                         }
                         output.fd.sync()
                     }
+                }
+                // Java ends a cut-off reply quietly, so the size is what says it is whole.
+                if (total > 0 && work.length() < total) throw IOException("The connection closed before the file was complete")
+                } catch (dropped: IOException) {
+                    // Go again from the bytes already on disk. A form is not sent twice.
+                    if (form || ++drops > SEGMENT_RETRIES) throw dropped
+                    restart = false
+                    delay(1_000L * drops)
+                    continue
                 }
 
                 val finalSize = work.length()
@@ -267,12 +294,16 @@ class HttpDownloader(
     @Volatile
     private var proxy: java.net.Proxy? = null
 
+    @Volatile
+    private var second: SecondRoute? = null
+
     /** One request, with [range] and its If-Range validator when resuming. */
-    private fun open(item: DownloadItem, range: String?): HttpURLConnection {
+    private fun open(item: DownloadItem, range: String?, other: (URL) -> java.net.URLConnection? = { null }): HttpURLConnection {
         // A file-host page link becomes its direct URL here, so every connection of a
         // download (and a resume later) starts from the real file.
         val url = URL(HostResolver.resolve(item.url, proxy))
-        val raw = proxy?.let { url.openConnection(it) } ?: url.openConnection()
+        val raw = other(url)
+            ?: ResetBypass.proxyFor(item.url, proxy)?.let { url.openConnection(it) } ?: url.openConnection()
         return (raw as HttpURLConnection).apply {
             connectTimeout = 20_000
             readTimeout = 35_000
@@ -328,13 +359,20 @@ class HttpDownloader(
                 try {
                     // Its own scope, so a worker's failure comes out of it as that failure
                     // rather than as the cancellation of everything around it.
-                    coroutineScope {
-                        repeat(connections) {
-                            launch(Dispatchers.IO) {
-                                // Each worker keeps taking ranges until none is left to share.
-                                while (true) {
-                                    val segment = plan.steal() ?: break
-                                    fetchSegment(item, segment, channel)
+                    // Again while a range is left over from a worker the server turned away.
+                    while (!plan.isComplete) {
+                        val working = AtomicInteger(connections)
+                        coroutineScope {
+                            repeat(connections) { worker ->
+                                // Every other one takes the second network, if there is one.
+                                val route = second?.takeIf { worker % 2 == 1 }
+                                launch(Dispatchers.IO) {
+                                    // Each worker keeps taking ranges until none is left to share.
+                                    while (true) {
+                                        val segment = plan.steal() ?: break
+                                        if (!fetchSegment(item, segment, channel, working, route)) return@launch
+                                    }
+                                    working.decrementAndGet()
                                 }
                             }
                         }
@@ -383,17 +421,30 @@ class HttpDownloader(
         }
     }
 
-    /** One worker: fills [segment] from where it got to, retrying a dropped connection. */
-    private suspend fun fetchSegment(item: DownloadItem, segment: Segment, channel: FileChannel) {
+    /**
+     * One worker: fills [segment] from where it got to, retrying a dropped connection.
+     * False when the server turned this connection away while others are still being
+     * served: the range goes back for one of them and this worker stops.
+     */
+    private suspend fun fetchSegment(
+        item: DownloadItem,
+        segment: Segment,
+        channel: FileChannel,
+        working: AtomicInteger,
+        route: SecondRoute?
+    ): Boolean {
         val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
         var failures = 0
         while (!segment.isComplete) {
             currentCoroutineContext().ensureActive()
             val from = segment.next
-            val connection = open(item, "bytes=$from-${segment.end}")
+            // Only what really came over the second network counts against it.
+            var extra = false
+            val connection = open(item, "bytes=$from-${segment.end}") { url -> route?.open(url)?.also { extra = true } }
             try {
                 val code = connection.responseCode
                 val start = parseContentRangeStart(connection.getHeaderField("Content-Range"))
+                if (code >= 400 && code != 416) throw HttpStatusException(code)
                 if (code != HttpURLConnection.HTTP_PARTIAL || start != from) {
                     throw RangesRefused("Server answered a range with HTTP $code")
                 }
@@ -410,20 +461,39 @@ class HttpDownloader(
                         var position = segment.next
                         while (bytes.hasRemaining()) position += channel.write(bytes, position)
                         segment.done += count
+                        if (extra && route?.used(count.toLong()) == false) break
                     }
                 }
+                // A reply with nothing in it counts, or a broken server is asked forever.
+                if (segment.next == from && !segment.isComplete) throw IOException("The server sent nothing")
                 failures = 0
             } catch (refused: RangesRefused) {
+                // A carrier that rewrites replies must not throw away what Wi-Fi fetched.
+                if (route != null && working.decrementAndGet() > 0) {
+                    segment.active = false
+                    return false
+                }
+                if (route != null) working.incrementAndGet()
                 throw refused
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: IOException) {
+                // A second network that fails is dropped, and the first carries on.
+                val refusedExtra = route != null || (error as? HttpStatusException)?.code in listOf(403, 429, 503)
+                if (refusedExtra) {
+                    if (working.decrementAndGet() > 0) {
+                        segment.active = false
+                        return false
+                    }
+                    working.incrementAndGet()
+                }
                 if (++failures > SEGMENT_RETRIES) throw error
                 delay(1_000L * failures)
             } finally {
                 connection.disconnect()
             }
         }
+        return true
     }
 
     /** Publishes speed and progress every 400 ms, and saves the segment file every few seconds. */
@@ -500,8 +570,12 @@ class HttpDownloader(
         const val TRANSFER_BUFFER_BYTES = 256 * 1024
         /** Dropped connections one segment survives before the download fails. */
         const val SEGMENT_RETRIES = 4
+        const val BROWSER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
 }
+
+private class HttpStatusException(val code: Int) : IOException("Server returned HTTP $code")
 
 /** The address answered with a web page: the app hands the row to yt-dlp rather than save the page. */
 class WebPageException : IOException("This link is a web page, not a file")

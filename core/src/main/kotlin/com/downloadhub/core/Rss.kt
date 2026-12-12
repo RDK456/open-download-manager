@@ -48,9 +48,10 @@ object RssParser {
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             // Feeds come from the internet: no external entities, no DTD fetching.
-            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-            setFeature("http://xml.org/sax/features/external-general-entities", false)
-            setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+            // Android's parser has none of these switches (and fetches nothing outside the text).
+            runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
             isExpandEntityReferences = false
         }
         val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml.trim())))

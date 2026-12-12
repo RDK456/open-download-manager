@@ -70,6 +70,8 @@ fun AdvancedSettingsScreen(
     var proxyHost by remember(settings) { mutableStateOf(settings.proxy.host) }
     var proxyPort by remember(settings) { mutableStateOf(if (settings.proxy.port > 0) settings.proxy.port.toString() else "") }
     var indexers by remember(settings) { mutableStateOf(settings.indexers) }
+    var siteConnections by remember(settings) { mutableStateOf(settings.siteConnections) }
+    var mobileLimit by remember(settings) { mutableStateOf(settings.mobileLimitMb.toString()) }
     val pickFilter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImportIpFilter) }
     val saveBackup = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri -> uri?.let(onExportBackup) }
     val loadBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(onImportBackup) }
@@ -120,6 +122,19 @@ fun AdvancedSettingsScreen(
                     OutlinedTextField(proxyPort, { proxyPort = it.filter(Char::isDigit).take(5) }, label = { Text("Port") }, singleLine = true, keyboardOptions = number, modifier = Modifier.weight(0.5f))
                 }
             }
+        }
+
+        Section("Wi-Fi and mobile data together") {
+            Toggle("Use both for one download", draft.mobileBoost) { draft = draft.copy(mobileBoost = it) }
+            Hint("Faster on slow Wi-Fi. Uses your mobile plan, up to the daily limit. Not used with Wi-Fi only, VPN only or a proxy.")
+            if (draft.mobileBoost) {
+                OutlinedTextField(mobileLimit, { mobileLimit = it.filter(Char::isDigit).take(6) }, label = { Text("Mobile data per day, MB") }, singleLine = true, keyboardOptions = number, modifier = Modifier.fillMaxWidth())
+            }
+        }
+
+        Section("Sites") {
+            Hint("Connections for one site, one per line, such as example.com=2.")
+            OutlinedTextField(siteConnections, { siteConnections = it }, label = { Text("Per-site connections") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         }
 
         Section("Speed") {
@@ -194,6 +209,8 @@ fun AdvancedSettingsScreen(
                 onSave(
                     draft.copy(
                         indexers = indexers.trim(),
+                        siteConnections = siteConnections.trim(),
+                        mobileLimitMb = mobileLimit.toIntOrNull() ?: 0,
                         categoryRules = rules.mapNotNull { (name, extensions, folder) ->
                             val parsed = CategoryRules.parseExtensions(extensions)
                             if (parsed.isEmpty()) null else CategoryRule(name.trim().ifBlank { "Category" }, parsed, folder.trim())

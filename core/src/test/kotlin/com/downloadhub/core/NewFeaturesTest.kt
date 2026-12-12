@@ -1,0 +1,35 @@
+package com.downloadhub.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NewFeaturesTest {
+    @Test
+    fun `a site rule covers its subdomains and nothing that only looks like it`() {
+        val rules = listOf("example.com = 2", "broken", "other.test=99")
+        assertEquals(2, SiteRules.connectionsFor("https://dl.example.com/a", rules))
+        assertNull(SiteRules.connectionsFor("https://notexample.com/a", rules))
+        assertEquals(16, SiteRules.connectionsFor("https://other.test/a", rules))
+    }
+
+    @Test
+    fun `an X post gives its photos and not its video`() {
+        val json = """{"text":"Two views https://t.co/x","mediaDetails":[
+            {"type":"photo","media_url_https":"https://pbs.twimg.com/media/A.jpg"},
+            {"type":"video","media_url_https":"https://pbs.twimg.com/media/V.jpg"},
+            {"type":"photo","media_url_https":"https://pbs.twimg.com/media/B.png"}]}"""
+        val found = PhotoPosts.xPhotos(json, "1")
+        assertEquals(listOf("Two views 1.jpg", "Two views 2.png"), found.map { it.title })
+        assertEquals("https://pbs.twimg.com/media/A.jpg?name=orig", found[0].url)
+        assertTrue(found.all { it.photo })
+    }
+
+    @Test
+    fun `a page's picture is taken, but not a video's cover`() {
+        val photo = """<meta property="og:image" content="https://a.test/p.jpg?x=1&amp;y=2"><meta property="og:title" content="Sunset">"""
+        assertEquals("https://a.test/p.jpg?x=1&y=2", PhotoPosts.preview(photo, "https://pinterest.com/pin/1").single().url)
+        assertTrue(PhotoPosts.preview(photo + """<meta property="og:video" content="https://a.test/v.mp4">""", "https://pinterest.com/pin/1").isEmpty())
+    }
+}

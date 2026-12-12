@@ -118,12 +118,14 @@ fun main(args: Array<String>) {
     var showWindow: () -> Unit = { opened.set(true) }
     var hideWindow: () -> Unit = {}
     var requestExit: () -> Unit = { controller.close(); exitProcess(0) }
+    val miniOpen = androidx.compose.runtime.mutableStateOf(false)
 
     val tray = SystemTrayIcon(
         onShow = { showWindow() },
         onPauseAll = { controller.actions.pauseAll() },
         onResumeAll = { controller.actions.resumeAll() },
-        onExit = { requestExit() }
+        onExit = { requestExit() },
+        onMini = { miniOpen.value = !miniOpen.value }
     )
     tray.install()
     // Full speed while minimized or in the tray: Windows otherwise throttles a window-less process.
@@ -339,6 +341,11 @@ fun main(args: Array<String>) {
                         }
                     }
                 }
+            }
+
+            // Outside the main window's condition: it stays while that one is in the tray.
+            if (miniOpen.value) {
+                MiniWindow(state.items, controller.actions.pause, controller.actions.resume) { miniOpen.value = false }
             }
 
             // The window is only composed while visible, which is what removes it

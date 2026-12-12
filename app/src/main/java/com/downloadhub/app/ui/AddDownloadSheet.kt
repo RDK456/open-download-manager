@@ -221,7 +221,7 @@ fun AddDownloadSheet(
                 // handling across two places and hid options the tab shows, so the
                 // sheet hands the link over instead of downloading from it.
                 Text(
-                    "Video links open in the YouTube tab, where every quality " +
+                    "Video links open in the YT/Fetcher tab, where every quality " +
                         "and format the video offers is listed to choose from.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -231,7 +231,7 @@ fun AddDownloadSheet(
                     enabled = link.trim().isNotEmpty(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Open in YouTube tab")
+                    Text("Open in YT/Fetcher")
                 }
             } else if (effectiveSource == DownloadSource.TORRENT) {
                 Text(

@@ -9,12 +9,12 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "A video link pasted or shared into Add download goes to YT/Fetcher.",
-        "Fewer \"connection reset\" failures on networks that block sites.",
-        "Photo posts can be saved from YT/Fetcher.",
-        "PC: a mini window that stays on top, from the tray menu.",
-        "Android: use Wi-Fi and mobile data together, off by default.",
-        "Video downloads show their speed."
+        "PC: each download has its own window, with file details and connections.",
+        "PC: double-click a finished download to open the file.",
+        "Deleted files leave the list after a few minutes.",
+        "PC browser: reopen closed tabs, more shortcuts, a bookmarks bar.",
+        "Android: Search and Browser are now bottom tabs.",
+        "Android browser: print or save as PDF, add a page to the home screen."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

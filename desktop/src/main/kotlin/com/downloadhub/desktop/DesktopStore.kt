@@ -239,6 +239,8 @@ data class DesktopSettings(
     /** Shared secret the browser extension must present. Generated once. */
     val captureToken: String = "",
     val browserCaptureEnabled: Boolean = true,
+    /** A new download opens its own progress window. */
+    val downloadWindowEnabled: Boolean = true,
     /** Phone remote control on the local network; off until the user turns it on. */
     val remoteEnabled: Boolean = false,
     /** Caps downloads at 1 MB/s so calls and streaming keep working. */

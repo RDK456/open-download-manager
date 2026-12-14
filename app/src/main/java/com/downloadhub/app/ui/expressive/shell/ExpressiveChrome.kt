@@ -53,12 +53,12 @@ object ExpressiveChromeState {
 class NavItem(val label: String, val icon: ImageVector, val selected: Boolean, val badge: Int = 0, val onClick: () -> Unit)
 
 /**
- * The root tabs. The short navigation bar holds three to five items on a phone; the app has
- * four. The indicator and the icon spring on the theme's motion scheme.
+ * The root tabs. The short navigation bar is meant for three to five items; the app has six,
+ * so labels shrink to fit. The indicator and the icon spring on the theme's motion scheme.
  */
 @Composable
 fun ExpressiveNavBar(items: List<NavItem>, modifier: Modifier = Modifier) {
-    // Five labels across a phone cannot grow with the system text size: at 200% they run into
+    // Six labels across a phone cannot grow with the system text size: at 200% they run into
     // each other. Their size is capped (the rest of the app still follows the system setting).
     val density = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
@@ -101,9 +101,7 @@ fun ExpressiveTopBar(
     modifier: Modifier = Modifier,
     onFilter: (() -> Unit)? = null,
     filterActive: Boolean = false,
-    onSettings: (() -> Unit)? = null,
-    onFind: (() -> Unit)? = null,
-    onBrowse: (() -> Unit)? = null
+    onSettings: (() -> Unit)? = null
 ) {
     TopAppBar(
         modifier = modifier,
@@ -116,8 +114,6 @@ fun ExpressiveTopBar(
             }
         },
         actions = {
-            if (onBrowse != null) IconButton(onBrowse) { Icon(Lucide.Globe, contentDescription = "Browser") }
-            if (onFind != null) IconButton(onFind) { Icon(com.composables.icons.lucide.Lucide.Search, contentDescription = "Find torrents") }
             if (onFilter != null) {
                 IconButton(onFilter) {
                     BadgedBox(badge = { if (filterActive) Badge() }) {

@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+
 package com.downloadhub.desktop
 
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -113,6 +118,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.cef.browser.CefBrowser
+import org.cef.callback.CefContextMenuParams
+import org.cef.callback.CefMenuModel
+import org.cef.handler.CefContextMenuHandlerAdapter
+import org.cef.handler.CefKeyboardHandler
+import org.cef.handler.CefKeyboardHandlerAdapter
+import com.downloadhub.core.BrowserAction
+import com.downloadhub.core.BrowserKeys
 import org.cef.browser.CefFrame
 import org.cef.browser.CefMessageRouter
 import org.cef.browser.CefRendering
@@ -181,6 +193,10 @@ internal class PageTab(val browser: CefBrowser, val incognito: Boolean) {
     /** No page yet: the start page shows instead. */
     val home get() = url.isBlank() || url == "about:blank"
 }
+
+private const val LINK_NEW_TAB = CefMenuModel.MenuId.MENU_ID_USER_FIRST
+private const val LINK_PRIVATE_TAB = LINK_NEW_TAB + 1
+private const val LINK_COPY = LINK_NEW_TAB + 2
 
 internal enum class BrowserScreen { PAGE, SETTINGS, HISTORY, BOOKMARKS }
 
@@ -251,6 +267,10 @@ internal object BrowserSession {
     /** What is being typed in the address bar, for suggestions; null when not editing. */
     var typing by mutableStateOf<String?>(null)
     var finding by mutableStateOf(false)
+    /** Bumped to put the cursor in the address bar. */
+    var addressAsked by mutableIntStateOf(0)
+    /** Closed tabs' addresses, newest last; incognito ones are never kept. */
+    val closed = mutableStateListOf<String>()
     /** Bumped when history or bookmarks change, so the screens reread them. */
     var listsChanged by mutableIntStateOf(0)
     var notice by mutableStateOf<String?>(null)
@@ -298,12 +318,65 @@ internal object BrowserSession {
 
     fun closeTab(index: Int) {
         val gone = tabs.getOrNull(index) ?: return
+        if (!gone.incognito && gone.url.startsWith("http")) {
+            closed.add(gone.url)
+            if (closed.size > 25) closed.removeAt(0)
+        }
         tabs.removeAt(index)
+        if (index < current) current--
         pageHosts.remove(gone.browser.identifier)
         gone.browser.close(true)
         if (tabs.isEmpty()) newTab()
         current = current.coerceAtMost(tabs.lastIndex)
         saveTabs()
+    }
+
+    fun reopenClosed() {
+        if (tabs.size >= MAX_TABS) return
+        closed.removeLastOrNull()?.let { newTab(it, incognito = false) }
+    }
+
+    fun closeOthers(keep: PageTab) {
+        tabs.filter { it !== keep }.forEach { closeTab(tabs.indexOf(it)) }
+        current = 0
+    }
+
+    /** Runs a shortcut; [digit] is the key for Ctrl+1..8. */
+    fun perform(action: BrowserAction, digit: Int) {
+        val t = tab ?: return
+        when (action) {
+            BrowserAction.NEW_TAB -> { newTab(); addressAsked++ }
+            BrowserAction.NEW_PRIVATE_TAB -> { newTab(incognito = true); addressAsked++ }
+            BrowserAction.CLOSE_TAB -> closeTab(current)
+            BrowserAction.REOPEN_TAB -> reopenClosed()
+            BrowserAction.NEXT_TAB -> select((current + 1) % tabs.size)
+            BrowserAction.PREVIOUS_TAB -> select((current + tabs.size - 1) % tabs.size)
+            BrowserAction.SELECT_TAB -> select(digit - 1)
+            BrowserAction.LAST_TAB -> select(tabs.lastIndex)
+            BrowserAction.ADDRESS -> addressAsked++
+            BrowserAction.FIND -> { screen = BrowserScreen.PAGE; t.browser.setFocus(false); finding = true }
+            BrowserAction.BOOKMARK -> if (t.url.startsWith("http")) { store.toggleBookmark(t.url, t.title); listsChanged++ }
+            BrowserAction.BOOKMARKS_BAR -> update(prefs.copy(bookmarksBar = !prefs.bookmarksBar))
+            BrowserAction.HISTORY -> screen = BrowserScreen.HISTORY
+            BrowserAction.RELOAD -> t.browser.reload()
+            BrowserAction.BACK -> t.browser.goBack()
+            BrowserAction.FORWARD -> t.browser.goForward()
+            BrowserAction.ZOOM_IN -> update(prefs.copy(textZoom = (prefs.textZoom + 10).coerceAtMost(200)))
+            BrowserAction.ZOOM_OUT -> update(prefs.copy(textZoom = (prefs.textZoom - 10).coerceAtLeast(50)))
+            BrowserAction.ZOOM_RESET -> update(prefs.copy(textZoom = 100))
+            BrowserAction.PRINT -> t.browser.print()
+        }
+    }
+
+    fun select(index: Int) {
+        if (index !in tabs.indices) return
+        current = index
+        screen = BrowserScreen.PAGE
+    }
+
+    private fun copyText(text: String) {
+        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(text), null)
+        notice = "Link copied"
     }
 
     private fun saveTabs() {
@@ -563,6 +636,37 @@ internal object BrowserSession {
                 }
             }
         })
+        // While the page has the keyboard, Compose never sees the keys, so Chromium hands them over.
+        client.addKeyboardHandler(object : CefKeyboardHandlerAdapter() {
+            override fun onPreKeyEvent(browser: CefBrowser?, event: CefKeyboardHandler.CefKeyEvent, shortcut: BoolRef?): Boolean {
+                if (event.type != CefKeyboardHandler.CefKeyEvent.EventType.KEYEVENT_RAWKEYDOWN) return false
+                val code = event.windows_key_code
+                // Chromium's modifier bits: shift 2, control 4, alt 8.
+                val action = BrowserKeys.actionFor(code, event.modifiers and 4 != 0, event.modifiers and 2 != 0, event.modifiers and 8 != 0) ?: return false
+                ui { perform(action, code - '0'.code) }
+                return true
+            }
+        })
+        client.addContextMenuHandler(object : CefContextMenuHandlerAdapter() {
+            override fun onBeforeContextMenu(browser: CefBrowser?, frame: CefFrame?, params: CefContextMenuParams, model: CefMenuModel) {
+                if (!params.linkUrl.orEmpty().startsWith("http")) return
+                model.insertItemAt(0, LINK_NEW_TAB, "Open link in new tab")
+                model.insertItemAt(1, LINK_PRIVATE_TAB, "Open link in incognito tab")
+                model.insertItemAt(2, LINK_COPY, "Copy link address")
+                model.insertSeparatorAt(3)
+            }
+            override fun onContextMenuCommand(browser: CefBrowser?, frame: CefFrame?, params: CefContextMenuParams, commandId: Int, eventFlags: Int): Boolean {
+                val link = params.linkUrl.orEmpty()
+                val private = tabOf(browser)?.incognito == true
+                when (commandId) {
+                    LINK_NEW_TAB -> ui { newTab(link, private) }
+                    LINK_PRIVATE_TAB -> ui { newTab(link, incognito = true) }
+                    LINK_COPY -> ui { copyText(link) }
+                    else -> return false
+                }
+                return true
+            }
+        })
         client.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
             // A pop-up becomes a tab, after the pop-up rules say yes; never a bare native window.
             override fun onBeforePopup(browser: CefBrowser, frame: CefFrame?, targetUrl: String?, targetFrameName: String?): Boolean {
@@ -670,21 +774,18 @@ private fun BrowserBody() = with(BrowserSession) {
 
     Column(
         Modifier.fillMaxSize().onPreviewKeyEvent { e ->
-            if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return@onPreviewKeyEvent false
-            when (e.key) {
-                Key.T -> { newTab(incognito = e.isShiftPressed || prefs.alwaysIncognito); true }
-                Key.N -> if (e.isShiftPressed) { newTab(incognito = true); true } else false
-                Key.W -> { closeTab(current); true }
-                Key.F -> { finding = true; true }
-                Key.D -> { if (tab.url.startsWith("http")) { store.toggleBookmark(tab.url, tab.title); listsChanged++ }; true }
-                Key.H -> { screen = BrowserScreen.HISTORY; true }
-                Key.R -> { tab.browser.reload(); true }
-                else -> false
-            }
+            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            val awt = (e.nativeKeyEvent as? java.awt.event.KeyEvent)?.keyCode ?: return@onPreviewKeyEvent false
+            // Java numbers = and - differently from Windows.
+            val code = when (awt) { java.awt.event.KeyEvent.VK_EQUALS -> 187; java.awt.event.KeyEvent.VK_MINUS -> 189; else -> awt }
+            val action = BrowserKeys.actionFor(code, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
+            perform(action, code - '0'.code)
+            true
         }
     ) {
         TabStrip()
         Toolbar(tab)
+        if (prefs.bookmarksBar) BookmarksBar()
         if (tab.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp), color = palette.accent, trackColor = palette.band)
         else Spacer(Modifier.height(2.dp))
         if (finding) FindBar(tab)
@@ -724,6 +825,11 @@ private fun TabStrip() = with(BrowserSession) {
                     .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
                     .background(if (chosen) palette.surface else palette.band)
                     .clickable { current = index; screen = BrowserScreen.PAGE }
+                    .onPointerEvent(PointerEventType.Press) { event ->
+                        val mouse = event.nativeEvent as? java.awt.event.MouseEvent ?: return@onPointerEvent
+                        if (mouse.button == java.awt.event.MouseEvent.BUTTON2) closeTab(tabs.indexOf(each))
+                        if (mouse.button == java.awt.event.MouseEvent.BUTTON3) tabMenu(each, mouse)
+                    }
                     .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -753,12 +859,53 @@ private fun TabStrip() = with(BrowserSession) {
     }
 }
 
+private fun tabMenu(tab: PageTab, at: java.awt.event.MouseEvent) = with(BrowserSession) {
+    val menu = javax.swing.JPopupMenu()
+    fun item(label: String, enabled: Boolean = true, action: () -> Unit) {
+        menu.add(javax.swing.JMenuItem(label).apply { isEnabled = enabled; addActionListener { action() } })
+    }
+    item("New tab") { newTab() }
+    item("Reload") { tab.browser.reload() }
+    item("Duplicate", tab.url.startsWith("http")) { newTab(tab.url, tab.incognito) }
+    menu.addSeparator()
+    item("Close") { closeTab(tabs.indexOf(tab)) }
+    item("Close other tabs", tabs.size > 1) { closeOthers(tab) }
+    item("Reopen closed tab", closed.isNotEmpty()) { reopenClosed() }
+    menu.show(at.component, at.x, at.y)
+}
+
+/** Saved pages one click away, as under Brave's address bar. */
+@Composable
+private fun BookmarksBar() = with(BrowserSession) {
+    val palette = AppTheme.Palette
+    val saved = remember(listsChanged) { store.bookmarks() }
+    if (saved.isEmpty()) return@with
+    Row(Modifier.fillMaxWidth().background(palette.surface).padding(horizontal = 8.dp).horizontalScroll(rememberScrollState())) {
+        saved.take(40).forEach { page ->
+            Text(
+                page.title.ifBlank { shownAddress(page.url) }, fontSize = 12.sp, color = palette.onSurface,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 170.dp).clip(RoundedCornerShape(8.dp))
+                    .clickable { screen = BrowserScreen.PAGE; tab?.let { load(it, page.url) } }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
 @Composable
 private fun Toolbar(tab: PageTab) = with(BrowserSession) {
     val palette = AppTheme.Palette
     var editing by remember(tab) { mutableStateOf(false) }
     var typed by remember(tab, tab.url) { mutableStateOf(TextFieldValue(shownAddress(tab.url))) }
     val focus = remember { FocusRequester() }
+    LaunchedEffect(addressAsked) {
+        if (addressAsked == 0) return@LaunchedEffect
+        screen = BrowserScreen.PAGE
+        tab.browser.setFocus(false)
+        kotlinx.coroutines.delay(60)
+        runCatching { focus.requestFocus() }
+    }
     LaunchedEffect(editing) {
         typed = if (editing) {
             kotlinx.coroutines.delay(60)

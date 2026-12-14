@@ -385,9 +385,7 @@ fun DownloadHubApp(
                     onBack = if (destination.isRoot) null else ({ nav.back()?.let { navKey = encodeNav(it) } }),
                     onFilter = if (destination == AppDestination.DOWNLOADS || destination == AppDestination.TORRENTS) ({ filterSheetOpen = true }) else null,
                     filterActive = hasActiveFilter,
-                    onSettings = if (destination != AppDestination.SETTINGS && destination != AppDestination.ABOUT) ({ navigate(AppDestination.SETTINGS) }) else null,
-                    onFind = if (destination == AppDestination.TORRENTS) ({ navigate(AppDestination.SEARCH) }) else null,
-                    onBrowse = if (destination.isRoot) ({ com.downloadhub.app.ui.browser.BrowserActivity.open(browserContext) }) else null
+                    onSettings = if (destination != AppDestination.SETTINGS && destination != AppDestination.ABOUT) ({ navigate(AppDestination.SETTINGS) }) else null
                 ) else TopAppBar(
                     title = {
                         // Downloads wears the "ODM" plate in either layout, as the desktop does.
@@ -410,7 +408,7 @@ fun DownloadHubApp(
                         // root tabs show the app mark instead of a second add button.
                         when (destination) {
                             // Every bottom-bar tab is a root: no back arrow on any of them.
-                            AppDestination.DOWNLOADS, AppDestination.TORRENTS, AppDestination.YOUTUBE, AppDestination.DISCOVER -> {
+                            AppDestination.DOWNLOADS, AppDestination.TORRENTS, AppDestination.SEARCH, AppDestination.YOUTUBE, AppDestination.DISCOVER -> {
                                 Image(
                                     painter = painterResource(R.drawable.ic_app_mark),
                                     contentDescription = null,
@@ -429,16 +427,6 @@ fun DownloadHubApp(
                         }
                     },
                     actions = {
-                        if (destination.isRoot) {
-                            IconButton(onClick = { com.downloadhub.app.ui.browser.BrowserActivity.open(browserContext) }) {
-                                Icon(Lucide.Globe, contentDescription = "Browser")
-                            }
-                        }
-                        if (destination == AppDestination.TORRENTS) {
-                            IconButton(onClick = { navigate(AppDestination.SEARCH) }) {
-                                Icon(Lucide.Search, contentDescription = "Find torrents")
-                            }
-                        }
                         // The filter narrows the download list, so it is offered only where
                         // that list is; on Search and YouTube it did nothing visible.
                         if (destination == AppDestination.DOWNLOADS || destination == AppDestination.TORRENTS) {
@@ -476,8 +464,10 @@ fun DownloadHubApp(
                     NavBarSwitch(
                         listOf(
                             NavTab(stringResource(R.string.nav_downloads), Lucide.Download, destination == AppDestination.DOWNLOADS, mainSummary.active) { navigate(AppDestination.DOWNLOADS) },
-                            NavTab(stringResource(R.string.nav_torrents), Lucide.Folder, destination == AppDestination.TORRENTS || destination == AppDestination.SEARCH, torrentSummary.active) { navigate(AppDestination.TORRENTS) },
+                            NavTab(stringResource(R.string.nav_torrents), Lucide.Folder, destination == AppDestination.TORRENTS, torrentSummary.active) { navigate(AppDestination.TORRENTS) },
+                            NavTab(stringResource(R.string.nav_search), Lucide.Search, destination == AppDestination.SEARCH) { navigate(AppDestination.SEARCH) },
                             NavTab(stringResource(R.string.nav_youtube), Lucide.Film, destination == AppDestination.YOUTUBE) { navigate(AppDestination.YOUTUBE) },
+                            NavTab(stringResource(R.string.nav_browser), Lucide.Globe, false) { com.downloadhub.app.ui.browser.BrowserActivity.open(browserContext) },
                             NavTab(stringResource(R.string.nav_discover), Lucide.Compass, destination.isDiscover) { navigate(AppDestination.DISCOVER) }
                         )
                     )
@@ -507,7 +497,7 @@ fun DownloadHubApp(
             // Swipe sideways between the bottom-bar sections, in their bar order. Only on the
             // sections themselves: sub-pages keep back as the way out. Rows that scroll
             // sideways (the chips) take the drag first, so they still scroll.
-            val tabs = listOf(AppDestination.DOWNLOADS, AppDestination.TORRENTS, AppDestination.YOUTUBE, AppDestination.DISCOVER)
+            val tabs = listOf(AppDestination.DOWNLOADS, AppDestination.TORRENTS, AppDestination.SEARCH, AppDestination.YOUTUBE, AppDestination.DISCOVER)
             val tabIndex = tabs.indexOf(destination)
             val swipeTabs = if (tabIndex < 0) Modifier else Modifier.pointerInput(tabIndex) {
                 var travelled = 0f
@@ -532,8 +522,10 @@ fun DownloadHubApp(
                 com.downloadhub.app.ui.expressive.shell.ExpressiveRail(
                     items = listOf(
                         com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_downloads), Lucide.Download, destination == AppDestination.DOWNLOADS, mainSummary.active) { navigate(AppDestination.DOWNLOADS) },
-                        com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_torrents), Lucide.Folder, destination == AppDestination.TORRENTS || destination == AppDestination.SEARCH, torrentSummary.active) { navigate(AppDestination.TORRENTS) },
+                        com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_torrents), Lucide.Folder, destination == AppDestination.TORRENTS, torrentSummary.active) { navigate(AppDestination.TORRENTS) },
+                        com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_search), Lucide.Search, destination == AppDestination.SEARCH) { navigate(AppDestination.SEARCH) },
                         com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_youtube), Lucide.Film, destination == AppDestination.YOUTUBE) { navigate(AppDestination.YOUTUBE) },
+                        com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_browser), Lucide.Globe, false) { com.downloadhub.app.ui.browser.BrowserActivity.open(browserContext) },
                         com.downloadhub.app.ui.expressive.shell.NavItem(stringResource(R.string.nav_discover), Lucide.Compass, destination.isDiscover) { navigate(AppDestination.DISCOVER) }
                     ),
                     expanded = widthClass.showsDetailPane

@@ -145,7 +145,9 @@ data class BrowserPrefs(
     /** "best", "1080", "720" or "ask". */
     val streamQuality: String = "best",
     val httpsFirst: Boolean = true,
-    val blocklistUrls: String = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
+    val blocklistUrls: String = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+    /** The row of bookmarks under the address bar (PC). */
+    val bookmarksBar: Boolean = true
 )
 
 /** A visited or saved page. */

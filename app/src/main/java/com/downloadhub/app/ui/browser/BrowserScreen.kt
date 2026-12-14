@@ -320,6 +320,8 @@ internal fun BrowserScreen(browser: BrowserActivity) {
                         if (tab.url.startsWith("http")) {
                             if (!browser.incognito) item("Bookmark") { browser.store.bookmark(tab.url, tab.title); browser.toast("Bookmarked") }
                             item("Share") { browser.share(tab.url) }
+                            item("Print or save as PDF") { browser.printPage(tab) }
+                            if (!browser.incognito) item("Add to Home screen") { browser.addToHome(tab) }
                             item("Site settings") { panel = Panel.SITE }
                         }
                         if (!browser.incognito) {

@@ -39,6 +39,7 @@ internal class DesktopBrowserStore(private val file: File = File(AppPaths.home, 
             darkPages = b("dark_pages", d.darkPages),
             showFrequent = b("start_frequent", d.showFrequent),
             showBookmarks = b("start_bookmarks", d.showBookmarks),
+            bookmarksBar = b("bookmarks_bar", d.bookmarksBar),
             alwaysIncognito = b("always_incognito", d.alwaysIncognito),
             saveHistory = b("save_history", d.saveHistory),
             suggestFromHistory = b("suggest", d.suggestFromHistory),
@@ -56,7 +57,7 @@ internal class DesktopBrowserStore(private val file: File = File(AppPaths.home, 
     fun save(p: BrowserPrefs) = write {
         setProperty("engine", p.searchEngine); setProperty("zoom", "${p.textZoom}")
         setProperty("dark_pages", "${p.darkPages}"); setProperty("start_frequent", "${p.showFrequent}")
-        setProperty("start_bookmarks", "${p.showBookmarks}"); setProperty("always_incognito", "${p.alwaysIncognito}")
+        setProperty("start_bookmarks", "${p.showBookmarks}"); setProperty("bookmarks_bar", "${p.bookmarksBar}"); setProperty("always_incognito", "${p.alwaysIncognito}")
         setProperty("save_history", "${p.saveHistory}"); setProperty("suggest", "${p.suggestFromHistory}")
         setProperty("clear_on_close", "${p.clearHistoryOnClose}"); setProperty("block_3p", "${p.blockThirdPartyCookies}")
         setProperty("block_ads", "${p.adBlock}"); setProperty("popups", p.popupPolicy)

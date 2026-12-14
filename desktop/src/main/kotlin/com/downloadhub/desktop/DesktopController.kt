@@ -473,6 +473,22 @@ class DesktopController(
                 last = now
             }
         }
+        // A finished file deleted outside the app leaves the list after a while. A drive that is
+        // unplugged or a share that is offline is not a deletion, so its root must be there.
+        scope.launch(Dispatchers.IO) {
+            val sweep = com.downloadhub.core.RemovedSweep()
+            while (isActive) {
+                delay(30_000)
+                val missing = store.snapshot().filter { item ->
+                    val path = item.location?.takeIf { item.status == DownloadStatus.COMPLETED } ?: return@filter false
+                    val file = File(path)
+                    !file.exists() && file.toPath().root?.let { java.nio.file.Files.exists(it) } == true
+                }.map { it.id }.toSet()
+                val due = sweep.due(missing)
+                due.forEach { actions.removeSelectingFiles(it, false) }
+                if (due.isNotEmpty()) refresh()
+            }
+        }
         watchForTorrents()
         runRssLoop()
         reportLastUpdate()

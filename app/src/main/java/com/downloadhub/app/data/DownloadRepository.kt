@@ -74,6 +74,13 @@ class DownloadRepository(
 
     suspend fun update(item: DownloadEntity) = dao.update(item)
 
+    /** Drops the record of a file that is already gone. Nothing on storage is touched. */
+    suspend fun forget(item: DownloadEntity) {
+        storage.deleteWork(item.id)
+        thumbnailCache.discard(item.thumbnailPath, item.thumbnailUrl)
+        dao.deleteById(item.id)
+    }
+
     suspend fun delete(item: DownloadEntity) {
         storage.deleteWork(item.id)
         storage.deleteOutput(item.outputPath)

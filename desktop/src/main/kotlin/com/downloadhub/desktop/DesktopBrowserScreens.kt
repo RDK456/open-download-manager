@@ -343,7 +343,7 @@ internal fun BrowserSettingsScreen() = with(BrowserSession) {
                 Choices(listOf("best" to "Best", "1080" to "1080p", "720" to "720p", "ask" to "Ask"), p.streamQuality) { update(p.copy(streamQuality = it)) }
 
                 Heading("Keyboard")
-                Text("Ctrl+T new tab · Ctrl+Shift+N incognito tab · Ctrl+W close tab · Ctrl+F find · Ctrl+D bookmark · Ctrl+H history · Ctrl+R reload",
+                Text("Ctrl+T new tab · Ctrl+Shift+T reopen · Ctrl+Shift+N incognito · Ctrl+W close · Ctrl+L address · Ctrl+Tab next · Ctrl+Shift+B bookmarks bar · Ctrl +/- zoom · Ctrl+P print",
                     fontSize = 12.sp, color = palette.muted)
                 Spacer(Modifier.height(32.dp))
             }

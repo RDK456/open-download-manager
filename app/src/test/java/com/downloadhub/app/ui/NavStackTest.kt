@@ -101,8 +101,8 @@ class NavStackTest {
     fun onlyTheListTabsAreRoots() {
         assertTrue(DOWNLOADS.isRoot)
         assertTrue(TORRENTS.isRoot)
-        assertFalse("search is opened from the Torrents tab", SEARCH.isRoot)
-        assertEquals(TORRENTS, NavStack().navigate(TORRENTS).navigate(SEARCH).back()?.current)
+        assertTrue("search has a bottom tab of its own", SEARCH.isRoot)
+        assertEquals(SEARCH, NavStack().navigate(TORRENTS).navigate(SEARCH).current)
         assertTrue(YOUTUBE.isRoot)
         assertFalse(SETTINGS.isRoot)
         assertFalse(DOWNLOAD_SETTINGS.isRoot)

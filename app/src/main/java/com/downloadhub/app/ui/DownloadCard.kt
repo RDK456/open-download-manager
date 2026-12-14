@@ -222,6 +222,21 @@ fun DownloadCard(
  * Secondary line of a card. A finished download shows only its category, because
  * the Completed footer underneath already states the status.
  */
+/** Whether a finished file is no longer there. An unreadable answer counts as still there. */
+internal fun isFileGone(context: android.content.Context, path: String): Boolean = runCatching {
+    if (path.startsWith("content:")) {
+        val uri = android.net.Uri.parse(path)
+        // A folder whose access was given up looks empty but is not: only media entries need no grant.
+        val readable = uri.authority == android.provider.MediaStore.AUTHORITY || context.checkUriPermission(
+            uri, android.os.Process.myPid(), android.os.Process.myUid(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        readable && androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)?.exists() == false
+    } else {
+        // An ejected card is not a deletion.
+        !File(path).exists() && android.os.Environment.getExternalStorageState(File(path)) != android.os.Environment.MEDIA_UNMOUNTED
+    }
+}.getOrDefault(false)
+
 /** True while a finished download's file is gone from storage; rechecked every few seconds. */
 @Composable
 internal fun rememberFileRemoved(item: DownloadEntity): Boolean {
@@ -232,11 +247,7 @@ internal fun rememberFileRemoved(item: DownloadEntity): Boolean {
         if (!done || path.isNullOrBlank()) { value = false; return@produceState }
         while (true) {
             value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching {
-                    if (path.startsWith("content:")) {
-                        androidx.documentfile.provider.DocumentFile.fromSingleUri(context, android.net.Uri.parse(path))?.exists() == false
-                    } else !File(path).exists()
-                }.getOrDefault(false)
+                isFileGone(context, path)
             }
             kotlinx.coroutines.delay(5_000)
         }

@@ -244,6 +244,19 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
 
     // Everything above is written to the saved-state record as it changes.
     init {
+        // A finished file deleted outside the app leaves the list after a while.
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val sweep = com.downloadhub.core.RemovedSweep()
+            while (true) {
+                kotlinx.coroutines.delay(30_000)
+                val finished = repository.observeAll().first().filter {
+                    it.status == com.downloadhub.app.data.model.DownloadStatus.COMPLETED && !it.outputPath.isNullOrBlank()
+                }
+                val missing = finished.filter { isFileGone(getApplication(), it.outputPath!!) }
+                val due = sweep.due(missing.map { it.id }.toSet())
+                missing.filter { it.id in due }.forEach { repository.forget(it) }
+            }
+        }
         viewModelScope.launch { query.collect { saved[SAVED_QUERY] = it } }
         viewModelScope.launch { filter.collect { saved[SAVED_FILTER] = it.name } }
         viewModelScope.launch { categoryFilter.collect { saved[SAVED_CATEGORY] = it?.name } }

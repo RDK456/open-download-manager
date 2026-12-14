@@ -687,6 +687,29 @@ open class BrowserActivity : ComponentActivity() {
         toast("Link copied")
     }
 
+    internal fun printPage(tab: Tab) {
+        val web = tab.web ?: return
+        val name = tab.title.ifBlank { "Web page" }.take(80)
+        getSystemService(android.print.PrintManager::class.java)?.print(name, web.createPrintDocumentAdapter(name), null)
+    }
+
+    /** A home-screen icon that opens this page in the browser. */
+    internal fun addToHome(tab: Tab) {
+        if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            toast("This home screen cannot add shortcuts")
+            return
+        }
+        val open = android.content.Intent(this, BrowserActivity::class.java)
+            .setAction(android.content.Intent.ACTION_VIEW)
+            .putExtra(OPEN_URL, tab.url)
+        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(this, "page:" + tab.url)
+            .setShortLabel(tab.title.ifBlank { tab.url }.take(30))
+            .setIcon(androidx.core.graphics.drawable.IconCompat.createWithResource(this, com.downloadhub.app.R.mipmap.ic_launcher))
+            .setIntent(open)
+            .build()
+        androidx.core.content.pm.ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+    }
+
     internal fun share(text: String) {
         startActivity(
             Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)

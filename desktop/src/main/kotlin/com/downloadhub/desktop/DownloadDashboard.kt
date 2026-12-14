@@ -87,10 +87,8 @@ fun DownloadCardRow(
                 if (mouse.button == java.awt.event.MouseEvent.BUTTON3) {
                     onContext(mouse.x, mouse.y)
                     event.changes.forEach { it.consume() }
-                } else if (mouse.button == java.awt.event.MouseEvent.BUTTON1 && mouse.clickCount == 2 &&
-                    item.status == DownloadStatus.COMPLETED
-                ) {
-                    onOpenFile()
+                } else if (mouse.button == java.awt.event.MouseEvent.BUTTON1 && mouse.clickCount == 2) {
+                    if (item.status == DownloadStatus.COMPLETED) onOpenFile() else DownloadWindows.show(item.id)
                 }
             }
             .padding(horizontal = 14.dp, vertical = 10.dp)

@@ -196,7 +196,7 @@ fun main(args: Array<String>) {
              */
             // A dialog, not a top-level window: owned by the app, kept above it, and left
             // floating by tiling window managers instead of being tiled into a strip.
-            val quickAddState = androidx.compose.ui.window.rememberDialogState(
+            val quickAddState = rememberWindowState(
                 position = WindowPosition(Alignment.Center),
                 size = DpSize(640.dp, 420.dp)
             )
@@ -340,6 +340,36 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
+                }
+            }
+
+            // One window per download, open even while the main one is in the tray. Only what is
+            // added from now on opens by itself, and a big batch opens none.
+            val startedAt = remember { System.currentTimeMillis() }
+            val windowed = remember { HashSet<String>() }
+            LaunchedEffect(state.items) {
+                val fresh = state.items.filter {
+                    it.createdAt >= startedAt && windowed.add(it.id) && it.status != com.downloadhub.core.DownloadStatus.PAUSED
+                }
+                if (state.settings.downloadWindowEnabled && fresh.size in 1..3) fresh.forEach { DownloadWindows.show(it.id) }
+                DownloadWindows.open.retainAll(state.items.map { it.id }.toSet())
+            }
+            DownloadWindows.open.toList().forEach { id ->
+                val item = state.items.firstOrNull { it.id == id } ?: return@forEach
+                androidx.compose.runtime.key(id) {
+                    DownloadWindow(
+                        item = item,
+                        openAutomatically = state.settings.downloadWindowEnabled,
+                        onOpenAutomatically = { controller.actions.updateSettings(state.settings.copy(downloadWindowEnabled = it)) },
+                        onPause = { controller.actions.pause(id) },
+                        onResume = { controller.actions.resume(id) },
+                        onRetry = { controller.actions.retry(id) },
+                        onSpeedLimit = { limit ->
+                            controller.actions.setItemOptions(id, item.priorityRank, limit, item.startAfterEpochMillis, item.shareRatioLimit, item.seedTimeLimitMinutes)
+                        },
+                        onOpenFolder = { controller.actions.revealDownload(item.location) },
+                        onClose = { DownloadWindows.close(id) }
+                    )
                 }
             }
 
@@ -675,7 +705,8 @@ fun main(args: Array<String>) {
                         // A plain link has no files to choose: AB Download Manager's short
                         // window - category, folder, name, size - rather than the torrent one.
                         if (!pending.isTorrent) {
-                            androidx.compose.ui.window.DialogWindow(
+                            // A real window, not a dialog, so it can be minimised.
+                            Window(
                                 onCloseRequest = { pendingAdd = null },
                                 title = "Add Download - ODM",
                                 state = quickAddState,

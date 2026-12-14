@@ -677,7 +677,7 @@ fun LibraryScreen(
                                         onOpen = { actions.revealDownload(item.location) },
                                         onOptions = { optionsFor = ids.first() },
                                         onRemove = { deleting = ids.toSet() },
-                                        onOpenFile = { actions.revealDownload(item.location) },
+                                        onOpenFile = { openWithSystem(item.location) },
                                         onContext = { x, y ->
                                             contextAt = IntOffset(x, y)
                                             contextFor = ids.first()
@@ -706,7 +706,7 @@ fun LibraryScreen(
                                         onResume = { ids.forEach(actions.resume) },
                                         onRetry = { ids.forEach(actions.retry) },
                                         onOpen = { actions.revealDownload(item.location) },
-                                        onOpenFile = { actions.revealDownload(item.location) },
+                                        onOpenFile = { openWithSystem(item.location) },
                                         onOptions = { optionsFor = ids.first() },
                                         onContext = { x, y ->
                                             contextAt = IntOffset(x, y)
@@ -2166,7 +2166,6 @@ private fun DownloadRow(
     // since finished would never open on double-click).
     val currentStatus by rememberUpdatedState(item.status)
     val currentOpenFile by rememberUpdatedState(onOpenFile)
-    val currentOptions by rememberUpdatedState(onOptions)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2189,12 +2188,12 @@ private fun DownloadRow(
                     onContext(mouse.x, mouse.y)
                     event.changes.forEach { it.consume() }
                 }
-                // Double-click shows a finished file in its folder.
+                // Double-click opens a finished file.
                 // Anything still in progress opens its own download window instead.
                 if (mouse != null && mouse.button == java.awt.event.MouseEvent.BUTTON1 &&
                     mouse.clickCount == 2
                 ) {
-                    if (currentStatus == DownloadStatus.COMPLETED) currentOpenFile() else currentOptions()
+                    if (currentStatus == DownloadStatus.COMPLETED) currentOpenFile() else DownloadWindows.show(item.id)
                 }
             }
             .padding(horizontal = 8.dp, vertical = 7.dp),

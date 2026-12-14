@@ -4,7 +4,7 @@ package com.downloadhub.app.ui
 enum class AppDestination {
     DOWNLOADS,
     TORRENTS,
-    /** Finding torrents. Opened from the Torrents tab, which back returns to. */
+    /** Finding torrents, a tab of its own. */
     SEARCH,
     /**
      * A pasted YouTube link, listed as downloadables.
@@ -35,7 +35,7 @@ enum class AppDestination {
     ABOUT;
 
     /** The list tabs, YouTube and Discover are roots; everything else is a sub-page. */
-    val isRoot: Boolean get() = this == DOWNLOADS || this == TORRENTS || this == YOUTUBE || this == DISCOVER
+    val isRoot: Boolean get() = this == DOWNLOADS || this == TORRENTS || this == SEARCH || this == YOUTUBE || this == DISCOVER
 
     /** Pages that have nothing to do with the download list: no filter, no add button. */
     val isDiscover: Boolean get() = this == DISCOVER || this == BOOKS || this == MOVIES || this == MUSIC || this == PLAYER || this == TV || this == ARCHIVE

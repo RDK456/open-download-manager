@@ -6,6 +6,8 @@ YouTube, torrents and streams in a single queue — with browser extensions for 
 [**Download the latest release**](https://github.com/RDK456/open-download-manager/releases/latest) ·
 [Features](#features) · [Install](#install)
 
+[![Get it on Orion Store](https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png)](https://rookieenough.github.io/Orion-Data/app/?id=open-download-manager)
+
 <img src="docs/screenshots/desktop.png" alt="Windows app" width="820">
 
 <p>

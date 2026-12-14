@@ -11,7 +11,7 @@ YouTube, torrents and streams in a single queue — with browser extensions for 
 <img src="docs/screenshots/desktop.png" alt="Windows app" width="820">
 
 <p>
-  <img src="docs/screenshots/desktop-download-window.png" width="400" alt="Per-download window with live speed graph and connection map">
+  <img src="docs/screenshots/desktop-download-window.png" width="400" alt="Per-download window with file details and connections">
 </p>
 
 <p>

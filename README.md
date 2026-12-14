@@ -25,7 +25,7 @@ YouTube, torrents and streams in a single queue — with browser extensions for 
 
 | | |
 |---|---|
-| **Built for speed** | Every file is split over up to 16 parallel connections (8 by default) with a large read buffer, to use as much of your line as the server allows. When one connection finishes early, it takes over part of the biggest remaining piece. A live graph and connection map show it working. |
+| **Built for speed** | Every file is split over up to 16 parallel connections (8 by default) with a large read buffer, to use as much of your line as the server allows. When one connection finishes early, it takes over part of the biggest remaining piece. A live speed graph and each connection's progress show it working. |
 | **All-in-one** | Links, YouTube, torrents, HLS/DASH streams, archive.org and free media — one queue, one app, Android and Windows. |
 | **Never starts over** | Pause, crash, sleep or lose Wi-Fi — downloads resume where they stopped, and retry on their own. |
 | **Watch while it downloads** | Torrents can play in order, so you start the video before it finishes. |
@@ -53,20 +53,29 @@ YouTube, torrents and streams in a single queue — with browser extensions for 
 - **Internet Archive** — browse all of archive.org and download a whole item in one click.
 - **Free books, movies, music and TV** — public-domain and freely licensed sources, plus a built-in player.
 
+**Built-in browser**
+- **Download from any page** — a list of the files and streams on the page, with a quality choice for video.
+- **Blocks ads and pop-ups**, with a list of sites you allow.
+- **The usual tools** — tabs, private tabs, bookmarks, history and find in page. On Windows: a bookmarks bar, reopen closed tab and Chrome-style shortcuts. On Android: its own bottom tab, print or save as PDF, and add a page to the home screen.
+
+**Finding things**
+- **Torrent search** and **RSS feeds**, inside the app.
+
 **After the download**
 - **Checksums** — verify MD5, SHA-1, SHA-256 or SHA-512 on finished files, on Android and Windows.
 - **Auto-unzip and virus scan** — optionally unzip archives and scan new files with Windows Defender.
-- **Removed-file tracking** — files deleted outside the app stay in the list, struck through.
+- **Removed-file cleanup** — a finished file deleted outside the app is struck through, then leaves the list after about 10 minutes.
 
 **Windows extras**
-- **Per-download window** — tabs for status (speed graph, connection map and each connection's progress) and a speed limiter; torrents add files, peers and trackers.
-- **Double-click** a finished download to show it in its folder.
+- **Per-download window** — progress, speed, time left, file details, each connection's progress and one-click speed limits. Each download has its own window; minimise or close it and the download carries on.
+- **Double-click** a finished download to open the file.
+- **Mini window** — a small always-on-top list of what is downloading, with pause and resume.
 - **Limits** — a data allowance over a number of hours, and a connection count of its own for chosen servers.
 - **GitHub mirror** — optionally fetch public GitHub files through a mirror you choose, with GitHub as the fallback. Off by default; only use a mirror you trust, as it can change what it serves.
 - **Your cache folder** — partial files, helper tools and update downloads go to the folder you pick. Settings, the queue and the app itself stay in their usual places.
 - **Control from your phone** — watch and pause downloads from any phone on your Wi-Fi, protected by a PIN.
 - **Quiet start** — started with Windows, it waits in the tray without loading its window.
-- **Interface zoom**, system tray, start with Windows, and a glass-style download window.
+- **Interface zoom**, system tray, start with Windows, and a translucent download window.
 
 **Everywhere**
 - **Browser integration** — Chrome and Firefox extensions hand downloads and page media to the app, with a per-site exclude list. If the Windows app is closed, they start it (allow the browser's one-time prompt).

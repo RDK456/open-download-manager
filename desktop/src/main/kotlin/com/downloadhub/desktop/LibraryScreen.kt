@@ -350,7 +350,7 @@ fun LibraryScreen(
                     event.key == Key.Escape && selected.isNotEmpty() -> { selected = emptySet(); true }
                     event.key == Key.Enter && selected.size == 1 -> {
                         all.firstOrNull { it.id in selected && it.status == DownloadStatus.COMPLETED }
-                            ?.let { openWithSystem(it.location) }
+                            ?.let { actions.openDownloadFile(it.location) }
                         true
                     }
                     else -> false
@@ -677,7 +677,7 @@ fun LibraryScreen(
                                         onOpen = { actions.revealDownload(item.location) },
                                         onOptions = { optionsFor = ids.first() },
                                         onRemove = { deleting = ids.toSet() },
-                                        onOpenFile = { openWithSystem(item.location) },
+                                        onOpenFile = { actions.openDownloadFile(item.location) },
                                         onContext = { x, y ->
                                             contextAt = IntOffset(x, y)
                                             contextFor = ids.first()
@@ -706,7 +706,7 @@ fun LibraryScreen(
                                         onResume = { ids.forEach(actions.resume) },
                                         onRetry = { ids.forEach(actions.retry) },
                                         onOpen = { actions.revealDownload(item.location) },
-                                        onOpenFile = { openWithSystem(item.location) },
+                                        onOpenFile = { actions.openDownloadFile(item.location) },
                                         onOptions = { optionsFor = ids.first() },
                                         onContext = { x, y ->
                                             contextAt = IntOffset(x, y)
@@ -821,7 +821,7 @@ fun LibraryScreen(
                 onPause = { actions.pause(optionsItem.id) },
                 onResume = { actions.resume(optionsItem.id) },
                 onOpenFolder = { actions.revealDownload(optionsItem.location) },
-                onOpenFile = { openWithSystem(optionsItem.location) },
+                onOpenFile = { actions.openDownloadFile(optionsItem.location) },
                 trackersOf = actions.torrentTrackers,
                 peersOf = actions.torrentPeers,
                 onAddTrackers = { urls -> actions.addTrackers(optionsItem.id, urls) },
@@ -880,7 +880,7 @@ fun LibraryScreen(
                         ContextAction.Options -> optionsFor = item.id
                         ContextAction.SetLocation -> relocating = item.id
                         ContextAction.Rename -> renaming = item.id
-                        ContextAction.Open -> openWithSystem(item.location)
+                        ContextAction.Open -> actions.openDownloadFile(item.location)
                         ContextAction.OpenFolder -> actions.revealDownload(item.location)
                         ContextAction.CopyPath -> item.location?.let(actions.copyToClipboard)
                         ContextAction.FindSubtitles -> actions.findSubtitles(item.id)
@@ -2447,9 +2447,19 @@ private fun EmptyList(filtered: Boolean, onNew: () -> Unit, onFind: () -> Unit, 
 }
 
 /** Hands a finished file to whatever Windows opens it with. Off the UI thread: the shell can stall. */
-internal fun openWithSystem(path: String?) {
-    val file = path?.let { java.io.File(it) }?.takeIf { it.exists() } ?: return
-    Thread { runCatching { java.awt.Desktop.getDesktop().open(file) } }.start()
+internal fun openWithSystem(path: String?, onFail: (String) -> Unit = {}) {
+    val file = path?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }
+    if (file == null || !file.exists()) {
+        onFail(if (file == null) "That download has no file yet." else "That file is no longer where it was: ${file.path}")
+        return
+    }
+    Thread {
+        // Desktop.open can refuse (no handler, or the shell call fails); the Windows file
+        // handler is the same call Explorer makes, so it gets a turn before giving up.
+        val ok = runCatching { java.awt.Desktop.getDesktop().open(file) }.isSuccess ||
+            runCatching { ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", file.absolutePath).start() }.isSuccess
+        if (!ok) onFail("Could not open ${file.name}. It is here: ${file.parent}")
+    }.start()
 }
 
 

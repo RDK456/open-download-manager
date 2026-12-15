@@ -9,12 +9,7 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "PC: each download has its own window, with file details and connections.",
-        "PC: double-click a finished download to open the file.",
-        "Deleted files leave the list after a few minutes.",
-        "PC browser: reopen closed tabs, more shortcuts, a bookmarks bar.",
-        "Android: Search and Browser are now bottom tabs.",
-        "Android browser: print or save as PDF, add a page to the home screen."
+        "PC: double-click and Open file try harder to open a finished file, and say why when they cannot."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

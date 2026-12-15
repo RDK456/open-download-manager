@@ -206,6 +206,8 @@ data class DesktopActions(
      * is per row and the reporting is shared.
      */
     val revealDownload: (String?) -> Unit,
+    /** Opens the finished file itself; says why when it cannot. */
+    val openDownloadFile: (String?) -> Unit = {},
     /** Reveals the folder finished downloads are published into. */
     val openDownloadFolder: () -> Unit,
     val checkForUpdates: () -> Unit,
@@ -1219,6 +1221,10 @@ class DesktopController(
         refresh()
     }
 
+    fun openDownloadFile(location: String?) {
+        openWithSystem(location) { _messages.value = it }
+    }
+
     fun openDownloadFolder() {
         val dir = settingsState.value.downloadDirFile()
         if (!dir.isDirectory && !dir.mkdirs()) {
@@ -1662,6 +1668,7 @@ class DesktopController(
         addExtensionTo = ::addExtensionTo,
         openDownloadFolder = ::openDownloadFolder,
         revealDownload = ::revealDownload,
+        openDownloadFile = ::openDownloadFile,
         checkForUpdates = ::checkForUpdates,
         downloadUpdate = { portable -> downloadUpdate(portable) },
         revealDownloadedInstaller = ::revealDownloadedInstaller,

@@ -123,6 +123,7 @@ fun DownloadWindow(
     onRetry: () -> Unit,
     onSpeedLimit: (Long) -> Unit,
     onOpenFolder: () -> Unit,
+    onOpenFile: () -> Unit,
     onClose: () -> Unit
 ) {
     val state = rememberWindowState(size = DpSize(780.dp, 530.dp))
@@ -278,7 +279,7 @@ fun DownloadWindow(
                 when (item.status) {
                     DownloadStatus.COMPLETED -> {
                         Quiet("Open folder", onOpenFolder)
-                        Solid("Open file") { openWithSystem(item.location); onClose() }
+                        Solid("Open file") { onOpenFile(); onClose() }
                     }
                     DownloadStatus.PAUSED -> Solid("Resume (Space)", onResume)
                     DownloadStatus.FAILED -> Solid("Retry", onRetry)

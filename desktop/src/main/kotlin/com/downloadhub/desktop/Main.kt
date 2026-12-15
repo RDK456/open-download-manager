@@ -368,6 +368,7 @@ fun main(args: Array<String>) {
                             controller.actions.setItemOptions(id, item.priorityRank, limit, item.startAfterEpochMillis, item.shareRatioLimit, item.seedTimeLimitMinutes)
                         },
                         onOpenFolder = { controller.actions.revealDownload(item.location) },
+                        onOpenFile = { controller.actions.openDownloadFile(item.location) },
                         onClose = { DownloadWindows.close(id) }
                     )
                 }

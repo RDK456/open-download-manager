@@ -42,14 +42,34 @@ data class AdvancedSettings(
     /** Split a download over Wi-Fi and mobile data at once. */
     val mobileBoost: Boolean = false,
     /** Mobile data the boost may use in a day. */
-    val mobileLimitMb: Int = 500
+    val mobileLimitMb: Int = 500,
+    /** yt-dlp cuts sponsor segments out of YouTube downloads. */
+    val sponsorBlock: Boolean = false,
+    val liveFromStart: Boolean = false,
+    val waybackFallback: Boolean = false,
+    val secureDns: Boolean = false,
+    val splitChapters: Boolean = false,
+    val videosAsMp4: Boolean = false,
+    val ytdlpExtra: String = "",
+    val torrentsVpnOnly: Boolean = false,
+    val publicTrackers: Boolean = false,
+    val dataBudgetGb: Int = 0,
+    val proxyProfiles: String = "",
+    val virusTotalKey: String = "",
+    val githubRepos: String = "",
+    val wakeHosts: String = "",
+    val pcAddress: String = "",
+    val pcPin: String = "",
+    val appLock: Boolean = false
 ) {
     fun altActive(now: LocalDateTime = LocalDateTime.now()): Boolean =
         altEnabled || QueueRules.isWithin(QueueSchedule(altScheduleEnabled, altDays, altStart, altStop), now)
 
     fun downloadLimit(normal: Long): Long = if (altActive()) altDownloadLimit else normal
 
-    fun torrentSession(normalDownload: Long): TorrentSessionSettings = TorrentSessionSettings(
+    fun torrentSession(normalDownload: Long, vpnOn: Boolean = true): TorrentSessionSettings = TorrentSessionSettings(
+        bindAddress = if (torrentsVpnOnly && !vpnOn) "127.0.0.1" else "",
+        publicTrackers = publicTrackers,
         downloadLimitBytesPerSecond = downloadLimit(normalDownload),
         uploadLimitBytesPerSecond = if (altActive()) altUploadLimit else uploadLimit,
         listenPort = torrentPort,
@@ -86,6 +106,23 @@ data class AdvancedSettings(
         add("siteConnections=" + siteConnections.replace("\n", "\u001F"))
         add("mobileBoost=$mobileBoost")
         add("mobileLimitMb=$mobileLimitMb")
+        add("sponsorBlock=$sponsorBlock")
+        add("liveFromStart=$liveFromStart")
+        add("waybackFallback=$waybackFallback")
+        add("secureDns=$secureDns")
+        add("splitChapters=$splitChapters")
+        add("videosAsMp4=$videosAsMp4")
+        add("ytdlpExtra=${ytdlpExtra.replace('\n', ' ')}")
+        add("torrentsVpnOnly=$torrentsVpnOnly")
+        add("publicTrackers=$publicTrackers")
+        add("dataBudgetGb=$dataBudgetGb")
+        add("proxyProfiles=${proxyProfiles.replace("\n", "\u001F")}")
+        add("virusTotalKey=${virusTotalKey.trim()}")
+        add("githubRepos=${githubRepos.replace("\n", "\u001F")}")
+        add("wakeHosts=${wakeHosts.replace("\n", "\u001F")}")
+        add("pcAddress=${pcAddress.trim()}")
+        add("pcPin=${pcPin.trim()}")
+        add("appLock=$appLock")
         categoryRules.forEach { rule ->
             add(
                 "rule=" + listOf(rule.name, rule.extensions.joinToString(","), rule.folder)
@@ -137,6 +174,23 @@ data class AdvancedSettings(
                 indexers = values["indexers"].orEmpty().replace("\u001F", "\n"),
                 siteConnections = values["siteConnections"].orEmpty().replace("\u001F", "\n"),
                 mobileBoost = bool("mobileBoost", d.mobileBoost),
+                sponsorBlock = bool("sponsorBlock", d.sponsorBlock),
+                liveFromStart = bool("liveFromStart", d.liveFromStart),
+                waybackFallback = bool("waybackFallback", d.waybackFallback),
+                secureDns = bool("secureDns", d.secureDns),
+                splitChapters = bool("splitChapters", d.splitChapters),
+                videosAsMp4 = bool("videosAsMp4", d.videosAsMp4),
+                ytdlpExtra = values["ytdlpExtra"] ?: d.ytdlpExtra,
+                torrentsVpnOnly = bool("torrentsVpnOnly", d.torrentsVpnOnly),
+                publicTrackers = bool("publicTrackers", d.publicTrackers),
+                dataBudgetGb = values["dataBudgetGb"]?.toIntOrNull() ?: 0,
+                proxyProfiles = values["proxyProfiles"].orEmpty().replace("\u001F", "\n"),
+                virusTotalKey = values["virusTotalKey"].orEmpty(),
+                githubRepos = values["githubRepos"].orEmpty().replace("\u001F", "\n"),
+                wakeHosts = values["wakeHosts"].orEmpty().replace("\u001F", "\n"),
+                pcAddress = values["pcAddress"].orEmpty(),
+                pcPin = values["pcPin"].orEmpty(),
+                appLock = bool("appLock", d.appLock),
                 mobileLimitMb = int("mobileLimitMb", d.mobileLimitMb)
             )
         }

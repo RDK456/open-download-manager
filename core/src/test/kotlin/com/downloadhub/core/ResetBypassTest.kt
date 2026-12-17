@@ -80,4 +80,11 @@ class ResetBypassTest {
             assertEquals("ok", connection.inputStream.bufferedReader().readText())
         }
     }
+
+    @Test fun aProxyStyleRequestLineBecomesTheOriginServersForm() {
+        val head = "GET http://10.0.2.2:18866/a/b.apk?x=1 HTTP/1.1\r\nHost: 10.0.2.2:18866\r\n\r\n"
+        org.junit.Assert.assertEquals("GET /a/b.apk?x=1 HTTP/1.1\r\nHost: 10.0.2.2:18866\r\n\r\n", ResetBypass.originForm(head))
+        org.junit.Assert.assertEquals("GET / HTTP/1.1\r\n\r\n", ResetBypass.originForm("GET http://h HTTP/1.1\r\n\r\n"))
+        org.junit.Assert.assertEquals("GET /x HTTP/1.1\r\n\r\n", ResetBypass.originForm("GET /x HTTP/1.1\r\n\r\n"))
+    }
 }

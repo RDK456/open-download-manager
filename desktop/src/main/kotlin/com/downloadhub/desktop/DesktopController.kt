@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 
 /** Everything the UI renders, in one immutable value. */
 data class DesktopUiState(
+    val budgetNote: String = "",
     val items: List<QueuedDownload> = emptyList(),
     val settings: DesktopSettings = DesktopSettings(),
     val busyCount: Int = 0,
@@ -186,6 +187,8 @@ data class DesktopActions(
     val findSubtitles: (String) -> Unit,
     /** Renames a finished download, on disk and in the list. */
     val renameDownload: (String, String) -> Unit,
+    /** Files a download under the person's own words. */
+    val setTags: (String, String) -> Unit,
     /** Points an unfinished download at a different folder. */
     val setDownloadLocation: (String, String) -> Unit,
     val setBrowserCapture: (Boolean) -> Unit,
@@ -275,7 +278,7 @@ class DesktopController(
     private val settingsState = MutableStateFlow(DesktopSettings.load())
     private val area = DesktopWorkArea { settingsState.value }
     private val tools = YtDlpTools()
-    private val ytdlp: YtDlpEngine = YtDlpEngine(tools) { settingsState.value.proxySetting().ytDlpArg() }
+    private val ytdlp: YtDlpEngine = YtDlpEngine(tools, { settingsState.value.sponsorBlock }, { settingsState.value.liveFromStart }, { url, dir -> settingsState.value.let { com.downloadhub.core.MediaExtras.args(url, it.splitChapters, it.videosAsMp4, it.ytdlpExtra, dir) } }) { settingsState.value.proxySetting().ytDlpArg() }
 
     private val engine: DownloadEngine = DownloadEngine(
         store = store,
@@ -395,6 +398,7 @@ class DesktopController(
      */
     private val _availableRelease = MutableStateFlow<GithubRelease?>(null)
     init {
+        scope.launch { settingsState.collect { com.downloadhub.core.SecureDns.enabled = it.secureDns } }
         // The bundled binaries and the browser extension are copied out of the app on
         // first run. An installed program directory can be read-only, and yt-dlp has to
         // be a real file on disk for the app to execute it, so this is not optional.
@@ -448,6 +452,7 @@ class DesktopController(
         if (settingsState.value.remoteEnabled) remote.start()
         applyRpc()
         runQueueScheduler()
+        runDataBudget()
         // Files that finish while the app runs get the optional unzip and scan; ones finished before launch are left alone.
         scope.launch(Dispatchers.IO) {
             val handled = store.snapshot().filter { it.status == DownloadStatus.COMPLETED }.map { it.id }.toMutableSet()
@@ -462,6 +467,14 @@ class DesktopController(
                         refresh()
                     }
                     if (settings.autoExtract) PostDownload.extractZip(file)
+                    if (settings.virusTotalKey.isNotBlank() && file.length() < 2L shl 30) {
+                        val hash = runCatching { PostDownload.sha256(file) }.getOrNull()
+                        val verdict = hash?.let { com.downloadhub.core.VirusTotal.lookup(it, settings.virusTotalKey) }
+                        verdict?.let { com.downloadhub.core.VirusTotal.message(file.name, it) }?.let {
+                            _messages.value = it
+                            refresh()
+                        }
+                    }
                 }
             }
         }
@@ -557,10 +570,59 @@ class DesktopController(
         )
     }
 
+    @Volatile
+    private var budgetNote = ""
+
+    /** Counts this month's bytes, keeps them across restarts, and says so at 90% and at the limit. */
+    private fun runDataBudget() {
+        val file = File(AppPaths.cacheDirectory, "data-budget.txt")
+        scope.launch(Dispatchers.IO) {
+            val saved = runCatching { file.readText().split('|') }.getOrDefault(emptyList())
+            var month = saved.getOrNull(0).orEmpty()
+            var used = saved.getOrNull(1)?.toLongOrNull() ?: 0L
+            var warned = saved.getOrNull(2)?.toIntOrNull() ?: 0
+            var last = com.downloadhub.core.NetworkMeter.bytes
+            while (isActive) {
+                delay(30_000)
+                val now = com.downloadhub.core.NetworkMeter.bytes
+                val key = com.downloadhub.core.DataBudget.monthKey()
+                if (key != month) { month = key; used = 0; warned = 0 }
+                used += (now - last).coerceAtLeast(0)
+                last = now
+                val budget = settingsState.value.dataBudgetGb * 1_000_000_000L
+                budgetNote = com.downloadhub.core.DataBudget.summary(used, budget)
+                val (level, text) = com.downloadhub.core.DataBudget.warning(used, budget, warned)
+                warned = level
+                text?.let { _messages.value = it }
+                runCatching { file.writeText("$month|$used|$warned") }
+            }
+        }
+    }
+
+    /** Looks at each watched project's newest release; a tag not seen before has its installers added. */
+    private fun checkGitHubReleases() {
+        val repos = settingsState.value.githubRepos.lines().mapNotNull { com.downloadhub.core.GitHubReleases.repoOf(it) }
+        if (repos.isEmpty()) return
+        val seenFile = File(AppPaths.cacheDirectory, "github-seen.txt")
+        val seen = runCatching { seenFile.readLines() }.getOrDefault(emptyList()).associate { it.substringBefore('|') to it.substringAfter('|') }.toMutableMap()
+        repos.forEach { repo ->
+            val release = com.downloadhub.core.GitHubReleases.latest(repo) ?: return@forEach
+            val before = seen[repo]
+            seen[repo] = release.tag
+            // The first look only records what is current, as a feed does.
+            if (before == null || before == release.tag) return@forEach
+            val assets = com.downloadhub.core.GitHubReleases.forThisMachine(com.downloadhub.core.GitHubReleases.matching(release, setOf("exe", "msi", "msix")))
+            assets.forEach { addDownload(it.url, false, "", null, false, preferredName = it.name) }
+            _messages.value = "New release $repo ${release.tag}" + if (assets.isEmpty()) "." else ": downloading ${assets.size} installer(s)."
+        }
+        runCatching { seenFile.writeText(seen.entries.joinToString("\n") { "${it.key}|${it.value}" }) }
+    }
+
     private fun runRssLoop() {
         scope.launch(Dispatchers.IO) {
             delay(RSS_FIRST_REFRESH_DELAY_MILLIS)
             while (isActive) {
+                runCatching { checkGitHubReleases() }
                 refreshRss()
                 delay(settingsState.value.rssRefreshMinutes.coerceAtLeast(5) * 60_000L)
             }
@@ -594,9 +656,10 @@ class DesktopController(
                         if (rssSeen.add(key)) {
                             newlySeen += key
                             val rule = if (firstRead) null else rules.firstOrNull { it.matches(item.title) }
-                            if (rule != null) {
+                            val watched = !firstRead && com.downloadhub.core.YouTubeFeeds.isWatch(feed.url)
+                            if (rule != null || watched) {
                                 downloadRssItem(item)
-                                _messages.value = "RSS rule \"${rule.name}\" added ${item.title}."
+                                _messages.value = if (rule != null) "RSS rule \"${rule.name}\" added ${item.title}." else "New video added: ${item.title}"
                             }
                         }
                     }
@@ -639,8 +702,17 @@ class DesktopController(
         )
     }
 
+    /** A machine listed under Wake-on-LAN is sent the magic packet before a download from it. */
+    private fun wakeFor(link: String) {
+        val host = runCatching { java.net.URI(link).host?.lowercase() }.getOrNull() ?: return
+        settingsState.value.wakeHosts.lines().forEach { line ->
+            val parts = line.split('|').map { it.trim() }
+            if (parts.size == 2 && parts[0].lowercase() == host) com.downloadhub.core.WakeOnLan.send(parts[1])
+        }
+    }
+
     fun addRssFeed(url: String) {
-        val trimmed = url.trim()
+        val trimmed = com.downloadhub.core.YouTubeFeeds.feedFor(url.trim())
         if (!trimmed.startsWith("http")) {
             _messages.value = "That does not look like a feed address."
             return
@@ -1462,6 +1534,7 @@ class DesktopController(
             com.downloadhub.core.NetworkMeter.bytes
         )
         _ui.value = DesktopUiState(
+            budgetNote = budgetNote,
             items = items,
             settings = settingsState.value,
             busyCount = engine.busy.value,
@@ -1655,6 +1728,7 @@ class DesktopController(
         exportTorrent = ::exportTorrent,
         findSubtitles = ::findSubtitles,
         renameDownload = ::renameDownload,
+        setTags = ::setTags,
         setDownloadLocation = ::setDownloadLocation,
         setBrowserCapture = ::setBrowserCapture,
         setRemote = ::setRemote,
@@ -1875,10 +1949,24 @@ class DesktopController(
          */
         totalBytes: Long = 0L,
         /** The link is a page yt-dlp has to read, even on a site we do not list. */
-        asStream: Boolean = false
+        asStream: Boolean = false,
+        /** Other addresses for the same file, tried in turn if this one fails. */
+        spares: List<String> = emptyList()
     ) {
-        val trimmed = link.trim()
+        val trimmed = com.downloadhub.core.PageLinks.direct(link.trim())
         if (trimmed.isEmpty()) return
+        wakeFor(trimmed)
+        if (com.downloadhub.core.Metalink.looksLike(trimmed)) {
+            scope.launch(Dispatchers.IO) {
+                val entries = com.downloadhub.core.Metalink.fetch(trimmed, settingsState.value.proxySetting().toProxy())
+                if (entries.isEmpty()) _messages.value = "That metalink file has no download links in it."
+                entries.forEach { entry ->
+                    addDownload(entry.urls.first(), audioOnly, format, height, false, preferredName = entry.name, spares = entry.urls.drop(1))
+                }
+                refresh()
+            }
+            return
+        }
         // A local .torrent given as a bare path, with no explicit hint, still counts.
         val localTorrent = torrentFile?.takeIf { it.isFile }
             ?: trimmed.takeIf { LinkParser.sourceFor(it) == DownloadSource.TORRENT }
@@ -1924,7 +2012,7 @@ class DesktopController(
             QueuedDownload(
                 id = id,
                 url = mirrored ?: trimmed,
-                mirrors = if (mirrored != null) listOf(trimmed) else emptyList(),
+                mirrors = (if (mirrored != null) listOf(trimmed) else emptyList()) + spares,
                 fileName = name,
                 source = source,
                 category = if (audioOnly) DownloadCategory.AUDIO else LinkParser.categoryFor(source, name),
@@ -2331,6 +2419,13 @@ class DesktopController(
         } else {
             store.update(id) { it.copy(fileName = safe) }
         }
+        store.persist()
+        refresh()
+    }
+
+    fun setTags(id: String, tags: String) {
+        val clean = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
+        store.update(id) { it.copy(tags = clean) }
         store.persist()
         refresh()
     }

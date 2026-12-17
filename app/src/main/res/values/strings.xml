@@ -55,4 +55,5 @@
     <string name="settings_queues_hint">Named queues that start and stop on a schedule</string>
     <string name="settings_advanced_hint">Categories, proxy, speed limits, BitTorrent, IP filter</string>
     <string name="settings_rss_hint">Subscribe to feeds and download matching articles automatically</string>
+    <string name="shortcut_paste_link">Paste link</string>
 </resources>

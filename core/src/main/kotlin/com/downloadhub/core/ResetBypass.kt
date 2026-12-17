@@ -46,7 +46,7 @@ object ResetBypass {
         hosts.add(it)
     } == true
 
-    private fun wants(url: String) = hostOf(url)?.let { it in hosts } == true
+    private fun wants(url: String) = hostOf(url)?.let { SecureDns.enabled || it in hosts } == true
 
     /** For java connections: the relay for a marked host, else [chosen]. A proxy the user set wins. */
     fun proxyFor(url: String, chosen: Proxy?): Proxy? =
@@ -97,8 +97,9 @@ object ResetBypass {
                 client.getOutputStream().write("HTTP/1.1 200 Connection established\r\n\r\n".toByteArray())
                 splitGreeting(input, out, host)
             } else {
-                // A plain http request: servers take the full address as it is.
-                out.write(head.toString().toByteArray(Charsets.ISO_8859_1))
+                // A plain http request. The first line names the full address, which proxies read
+                // but many origin servers answer with 404: send the path alone, as a browser would.
+                out.write(originForm(head.toString()).toByteArray(Charsets.ISO_8859_1))
             }
             val back = thread {
                 server.getInputStream().copyTo(client.getOutputStream(), 256 * 1024)
@@ -113,7 +114,7 @@ object ResetBypass {
     /** IPv4 first: a broken IPv6 route looks just like a block, and IPv4 is what a VPN gives. */
     private fun connect(host: String, port: Int): Socket {
         var failure: IOException? = null
-        for (address in InetAddress.getAllByName(host).sortedBy { it !is Inet4Address }) {
+        for (address in SecureDns.resolve(host).ifEmpty { InetAddress.getAllByName(host).sortedBy { it !is Inet4Address } }) {
             val socket = Socket()
             try {
                 socket.connect(InetSocketAddress(address, port), 10_000)
@@ -124,6 +125,17 @@ object ResetBypass {
             }
         }
         throw failure ?: IOException("No address for $host")
+    }
+
+    /** "GET http://host:81/a?b HTTP/1.1" becomes "GET /a?b HTTP/1.1"; the rest of the request is untouched. */
+    internal fun originForm(head: String): String {
+        val end = head.indexOf("\r\n")
+        val line = head.substring(0, end).split(' ')
+        if (line.size != 3) return head
+        val uri = runCatching { URI(line[1]) }.getOrNull() ?: return head
+        if (uri.host == null) return head
+        val path = (uri.rawPath?.ifEmpty { "/" } ?: "/") + (uri.rawQuery?.let { "?$it" } ?: "")
+        return "${line[0]} $path ${line[2]}" + head.substring(end)
     }
 
     /** Sends the first TLS record as two, cut through the middle of [host] where it appears. */

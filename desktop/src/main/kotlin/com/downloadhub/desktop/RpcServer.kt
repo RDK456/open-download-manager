@@ -74,7 +74,8 @@ class RpcServer(
             if (colon > 0) headers[text.substring(0, colon).trim().lowercase()] = text.substring(colon + 1).trim()
         }
         val host = headers["host"].orEmpty().substringBeforeLast(':')
-        if (request.size < 2 || request[0] != "POST" || request[1] != "/jsonrpc" ||
+        val path = request.getOrNull(1)
+        if (request.size < 2 || request[0] != "POST" || (path != "/jsonrpc" && path != "/mcp") ||
             "origin" in headers || (host != "127.0.0.1" && host != "localhost")
         ) {
             respond(client, 403, "{}")
@@ -82,6 +83,17 @@ class RpcServer(
         }
         val length = (headers["content-length"]?.toIntOrNull() ?: 0).coerceIn(0, MAX_BODY)
         val body = String(input.readNBytes(length), Charsets.UTF_8)
+        if (path == "/mcp") {
+            val wanted = secret()
+            val given = headers["authorization"].orEmpty().removePrefix("Bearer ").trim()
+            if (wanted.isEmpty() || !MessageDigest.isEqual(given.toByteArray(), wanted.toByteArray())) {
+                respond(client, 401, "{}")
+                return
+            }
+            // A notification has no answer.
+            mcp(body)?.let { respond(client, 200, it) } ?: respondEmpty(client)
+            return
+        }
         respond(client, 200, call(body))
     }
 
@@ -103,6 +115,82 @@ class RpcServer(
             write(head.toByteArray())
             write(bytes)
             flush()
+        }
+    }
+
+    private fun respondEmpty(client: Socket) {
+        client.getOutputStream().apply {
+            write("HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+            flush()
+        }
+    }
+
+    /**
+     * Model Context Protocol over plain HTTP, so an AI assistant can list, add, pause and
+     * resume downloads. Only those four: nothing that deletes. Null for a notification.
+     */
+    fun mcp(body: String): String? {
+        var id: JsonElement = JsonNull
+        fun reply(result: JsonElement) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", result) }.toString()
+        fun fail(code: Int, text: String) = buildJsonObject {
+            put("jsonrpc", "2.0"); put("id", id)
+            put("error", buildJsonObject { put("code", code); put("message", text) })
+        }.toString()
+        return try {
+            val request = DesktopJson.format.parseToJsonElement(body) as? JsonObject ?: return fail(-32600, "Bad request")
+            val method = (request["method"] as? JsonPrimitive)?.contentOrNull ?: return fail(-32600, "Bad request")
+            if (request["id"] == null) return null
+            id = request["id"]!!
+            when (method) {
+                "initialize" -> reply(buildJsonObject {
+                    put("protocolVersion", "2025-03-26")
+                    put("capabilities", buildJsonObject { put("tools", buildJsonObject { }) })
+                    put("serverInfo", buildJsonObject { put("name", "Open Download Manager"); put("version", APP_VERSION) })
+                })
+                "ping" -> reply(buildJsonObject { })
+                "tools/list" -> reply(buildJsonObject { put("tools", JsonArray(MCP_TOOLS.map { it.toJson() })) })
+                "tools/call" -> {
+                    val params = request["params"] as? JsonObject ?: return fail(-32602, "No params")
+                    val name = (params["name"] as? JsonPrimitive)?.contentOrNull
+                    val args = params["arguments"] as? JsonObject
+                    fun text(key: String) = (args?.get(key) as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val output = try {
+                        when (name) {
+                            "list_downloads" -> list().joinToString("\n") {
+                                "${it.id} | ${it.status} | ${it.fileName} | ${if (it.totalBytes > 0) it.bytesDownloaded * 100 / it.totalBytes else 0}%"
+                            }.ifEmpty { "No downloads." }
+                            "add_download" -> "Added: " + (run("addUri", listOf(JsonArray(listOf(JsonPrimitive(text("url")))))) as JsonPrimitive).content
+                            "pause_download" -> "Paused " + (run("pause", listOf(JsonPrimitive(text("id")))) as JsonPrimitive).content
+                            "resume_download" -> "Resumed " + (run("unpause", listOf(JsonPrimitive(text("id")))) as JsonPrimitive).content
+                            else -> return fail(-32602, "Unknown tool")
+                        }
+                    } catch (error: RpcError) {
+                        return reply(buildJsonObject {
+                            put("content", JsonArray(listOf(buildJsonObject { put("type", "text"); put("text", error.message ?: "Failed") })))
+                            put("isError", true)
+                        })
+                    }
+                    reply(buildJsonObject {
+                        put("content", JsonArray(listOf(buildJsonObject { put("type", "text"); put("text", output) })))
+                    })
+                }
+                else -> fail(-32601, "Method not found")
+            }
+        } catch (error: Exception) {
+            fail(-32700, "Parse error")
+        }
+    }
+
+    private class McpTool(val name: String, val description: String, val param: String?) {
+        fun toJson() = buildJsonObject {
+            put("name", name); put("description", description)
+            put("inputSchema", buildJsonObject {
+                put("type", "object")
+                put("properties", buildJsonObject {
+                    if (param != null) put(param, buildJsonObject { put("type", "string") })
+                })
+                if (param != null) put("required", JsonArray(listOf(JsonPrimitive(param))))
+            })
         }
     }
 
@@ -194,6 +282,12 @@ class RpcServer(
     }
 
     companion object {
+        private val MCP_TOOLS = listOf(
+            McpTool("list_downloads", "List the downloads with id, status, name and progress.", null),
+            McpTool("add_download", "Queue a download from an http, https, ftp or magnet link.", "url"),
+            McpTool("pause_download", "Pause a download by id.", "id"),
+            McpTool("resume_download", "Resume a paused download by id.", "id")
+        )
         const val PORT = 6800
         private const val MAX_BODY = 64 * 1024
         private const val MAX_LINE = 4096

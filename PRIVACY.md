@@ -24,6 +24,8 @@ to the mirror you typed in, and downloads the file from it.
 
 The apps have no servers, analytics or ads. Besides the sites you download from and search:
 
+- Only if you switch on **Cut sponsor segments**, a YouTube download asks sponsor.ajay.app for that
+  video's segments, using the first characters of a hash of the video id.
 - When yt-dlp cannot read a post on TikTok, Instagram, Facebook, X, Threads, Pinterest, YouTube,
   SoundCloud, Dailymotion, Douyin or CapCut, **the link of that post** is sent to third-party lookup
   services (`api.nexray.eu.cc`, `zellrayy.com`, `api.siputzx.my.id`). No cookies, login or headers

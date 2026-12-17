@@ -11,6 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,6 +29,39 @@ class MainActivity : ComponentActivity() {
     private var incomingLink by mutableStateOf<String?>(null)
     private var incomingDownloadId by mutableStateOf<String?>(null)
     private var openUpdates by mutableStateOf(false)
+
+    /** The app is covered until the phone's own screen lock (PIN, pattern or fingerprint) is passed. */
+    private var locked by mutableStateOf(false)
+    private var leftAt = 0L
+    private val unlock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) locked = false else finish()
+    }
+
+    private val uiScope = kotlinx.coroutines.MainScope()
+
+    private fun lockIfWanted() {
+        if (locked) return
+        // Coming back within half a minute is the same visit.
+        if (leftAt != 0L && android.os.SystemClock.elapsedRealtime() - leftAt < 30_000) return
+        // Read off the main thread: a stored setting must never hold up the first frame.
+        uiScope.launch {
+            val wanted = runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    (application as com.downloadhub.app.DownloadHubApplication).container.settings.currentAdvanced().appLock
+                }
+            }.getOrDefault(false)
+            if (!wanted || locked) return@launch
+            val intent = getSystemService(android.app.KeyguardManager::class.java)
+                ?.createConfirmDeviceCredentialIntent("Open Download Manager", null) ?: return@launch
+            locked = true
+            unlock.launch(intent)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lockIfWanted()
+    }
 
     private val notificationPermission = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -48,18 +87,28 @@ class MainActivity : ComponentActivity() {
         // After the system ended the app, the queue it was playing is back, paused.
         AppPlayer.restore(this)
         setContent {
-            DownloadHubApp(
-                viewModel = viewModel,
-                updateViewModel = updateViewModel,
-                incomingLink = incomingLink,
-                incomingDownloadId = incomingDownloadId,
-                openUpdates = openUpdates,
-                onIncomingConsumed = {
-                    incomingLink = null
-                    incomingDownloadId = null
-                },
-                onUpdatesConsumed = { openUpdates = false }
-            )
+            androidx.compose.foundation.layout.Box {
+                DownloadHubApp(
+                    viewModel = viewModel,
+                    updateViewModel = updateViewModel,
+                    incomingLink = incomingLink,
+                    incomingDownloadId = incomingDownloadId,
+                    openUpdates = openUpdates,
+                    onIncomingConsumed = {
+                        incomingLink = null
+                        incomingDownloadId = null
+                    },
+                    onUpdatesConsumed = { openUpdates = false }
+                )
+                if (locked) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier
+                            .fillMaxSize()
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.background)
+                            .clickable(enabled = true, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { }
+                    )
+                }
+            }
         }
     }
 
@@ -97,8 +146,14 @@ class MainActivity : ComponentActivity() {
         incomingLink = link
     }
 
+    override fun onDestroy() {
+        uiScope.cancel()
+        super.onDestroy()
+    }
+
     override fun onStop() {
         super.onStop()
+        leftAt = android.os.SystemClock.elapsedRealtime()
         // The system ends a backgrounded app without warning; this is the last safe moment to note the place.
         AppPlayer.persist()
     }

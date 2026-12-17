@@ -1506,6 +1506,13 @@ private fun SettingsScreen(
                 title = stringResource(R.string.title_rss),
                 subtitle = stringResource(R.string.settings_rss_hint)
             ) { onRss() }
+            var showGuide by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (showGuide) GuideScreen { showGuide = false }
+            SettingsNavRow(
+                icon = Lucide.Info,
+                title = "How to use ODM",
+                subtitle = "Every feature, with the steps to use it"
+            ) { showGuide = true }
             SettingsNavRow(
                 icon = Lucide.Info,
                 title = "About Open Download Manager",

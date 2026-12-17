@@ -744,8 +744,36 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         queueId: String? = null
     ) {
         viewModelScope.launch {
-            val link = LinkParser.extractFirstLink(rawLink) ?: rawLink.trim()
+            // Before the page check below: a GitHub or Hugging Face file page is the file, not a page to browse.
+            val link = com.downloadhub.core.PageLinks.direct(LinkParser.extractFirstLink(rawLink) ?: rawLink.trim())
+            if (com.downloadhub.core.Metalink.looksLike(link)) {
+                closeEditor()
+                val entries = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    com.downloadhub.core.Metalink.fetch(link, settings.currentAdvanced().proxy.toProxy()).map { entry ->
+                        // The phone keeps one address per row, so take the first mirror that answers.
+                        entry.name to (entry.urls.firstOrNull { url ->
+                            runCatching {
+                                val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+                                c.requestMethod = "HEAD"
+                                c.connectTimeout = 8_000
+                                c.readTimeout = 8_000
+                                try { c.responseCode in 200..399 } finally { c.disconnect() }
+                            }.getOrDefault(false)
+                        } ?: entry.urls.first())
+                    }
+                }
+                if (entries.isEmpty()) _events.emit(DownloadEvent.Message("That metalink file has no download links in it"))
+                entries.forEach { (name, url) -> addLink(url, fileName = name) }
+                return@launch
+            }
             val detectedSource = LinkParser.sourceFor(link)
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                val host = runCatching { java.net.URI(link).host?.lowercase() }.getOrNull()
+                if (host != null) settings.currentAdvanced().wakeHosts.lines().forEach { line ->
+                    val parts = line.split('|').map { it.trim() }
+                    if (parts.size == 2 && parts[0].lowercase() == host) com.downloadhub.core.WakeOnLan.send(parts[1])
+                }
+            }
             val source = if (sourceOverride == null ||
                 (sourceOverride == DownloadSource.HTTP && detectedSource != DownloadSource.HTTP)
             ) {
@@ -1177,7 +1205,7 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
     }
 
     fun subscribeRss(url: String) {
-        val trimmed = url.trim()
+        val trimmed = com.downloadhub.core.YouTubeFeeds.feedFor(url.trim())
         if (!trimmed.startsWith("http")) {
             viewModelScope.launch { _events.emit(DownloadEvent.Message("That does not look like a feed address")) }
             return

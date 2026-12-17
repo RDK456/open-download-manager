@@ -92,6 +92,14 @@ fun DownloadCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .swipeToAct(
+                when {
+                    item.status.canPauseUi -> onPause
+                    item.status == DownloadStatus.PAUSED -> onResume
+                    item.status == DownloadStatus.FAILED -> onRetry
+                    else -> null
+                }
+            )
             .inkPanel()
             .clickable(onClick = onClick),
         shape = MaterialTheme.shapes.medium,

@@ -247,6 +247,29 @@ data class DesktopSettings(
     val slowMode: Boolean = false,
     /** Unzips a finished .zip beside itself and removes the archive. */
     val autoExtract: Boolean = false,
+    /** yt-dlp cuts sponsor segments out of YouTube downloads. */
+    val sponsorBlock: Boolean = false,
+    /** Finished files get the "from the internet" mark browsers add, so Windows warns before running them. */
+    val markOfTheWeb: Boolean = false,
+    val liveFromStart: Boolean = false,
+    val compactRows: Boolean = false,
+    val waybackFallback: Boolean = false,
+    val secureDns: Boolean = false,
+    val splitChapters: Boolean = false,
+    val videosAsMp4: Boolean = false,
+    val ytdlpExtra: String = "",
+    /** Name of the network adapter torrents are tied to, such as a VPN's. Blank means any. */
+    val torrentInterface: String = "",
+    val publicTrackers: Boolean = false,
+    /** Monthly data allowance in GB; 0 is none. */
+    val dataBudgetGb: Int = 0,
+    /** Saved proxies, "Name | http | host | port" per line. */
+    val proxyProfiles: String = "",
+    val virusTotalKey: String = "",
+    /** GitHub projects to watch for new releases, "owner/repo" per line. */
+    val githubRepos: String = "",
+    /** "host | MAC" per line: that machine is woken when a download from it is added. */
+    val wakeHosts: String = "",
     /** Asks Windows Defender to scan each finished file. */
     val scanFinished: Boolean = false,
     val remotePin: String = "",
@@ -360,6 +383,8 @@ data class DesktopSettings(
     fun effectiveUploadLimit(): Long = if (altSpeedActive()) altUploadLimitBytesPerSecond else uploadLimitBytesPerSecond
 
     fun torrentSessionSettings(): com.downloadhub.core.TorrentSessionSettings = com.downloadhub.core.TorrentSessionSettings(
+        bindAddress = com.downloadhub.core.TorrentBind.addressFor(torrentInterface),
+        publicTrackers = publicTrackers,
         downloadLimitBytesPerSecond = effectiveDownloadLimit(),
         uploadLimitBytesPerSecond = effectiveUploadLimit(),
         listenPort = torrentListenPort,
@@ -521,7 +546,9 @@ data class QueuedDownload(
     /** Kept in queue.json in plain text, as AB Download Manager does; the file is in the user profile. */
     val password: String = "",
     /** The form fields of a download that is the answer to a POST. */
-    val postData: String = ""
+    val postData: String = "",
+    /** See [DownloadItem.tags]. Missing in older queue files. */
+    val tags: String = ""
 ) {
 
     /**

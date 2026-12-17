@@ -80,6 +80,7 @@ fun SettingsDialog(
     onChooseCacheFolder: () -> File? = onChooseFolder,
     onToggleCapture: (Boolean) -> Unit,
     onToggleRemote: (Boolean) -> Unit = {},
+    budgetNote: String = "",
     extensionReady: Boolean,
     extensionPath: String,
     onOpenExtensionFolder: () -> Unit,
@@ -103,6 +104,22 @@ fun SettingsDialog(
     var startMinimised by remember { mutableStateOf(settings.startMinimised) }
     var slowMode by remember { mutableStateOf(settings.slowMode) }
     var autoExtract by remember { mutableStateOf(settings.autoExtract) }
+    var sponsorBlock by remember { mutableStateOf(settings.sponsorBlock) }
+    var markOfTheWeb by remember { mutableStateOf(settings.markOfTheWeb) }
+    var liveFromStart by remember { mutableStateOf(settings.liveFromStart) }
+    var splitChapters by remember { mutableStateOf(settings.splitChapters) }
+    var videosAsMp4 by remember { mutableStateOf(settings.videosAsMp4) }
+    var ytdlpExtra by remember { mutableStateOf(settings.ytdlpExtra) }
+    var torrentInterface by remember { mutableStateOf(settings.torrentInterface) }
+    var publicTrackers by remember { mutableStateOf(settings.publicTrackers) }
+    var dataBudgetGb by remember { mutableStateOf(if (settings.dataBudgetGb > 0) settings.dataBudgetGb.toString() else "") }
+    var proxyProfiles by remember { mutableStateOf(settings.proxyProfiles) }
+    var virusTotalKey by remember { mutableStateOf(settings.virusTotalKey) }
+    var githubRepos by remember { mutableStateOf(settings.githubRepos) }
+    var wakeHosts by remember { mutableStateOf(settings.wakeHosts) }
+    var compactRows by remember { mutableStateOf(settings.compactRows) }
+    var waybackFallback by remember { mutableStateOf(settings.waybackFallback) }
+    var secureDns by remember { mutableStateOf(settings.secureDns) }
     var scanFinished by remember { mutableStateOf(settings.scanFinished) }
     // Read from the registry, which is the only record of it (see AutoStart).
     val autoStartAvailable = remember { AutoStart.available() }
@@ -249,6 +266,51 @@ fun SettingsDialog(
                             SectionHeading("When a download finishes")
                             TickRow("Unzip .zip files into a folder beside them", autoExtract) { autoExtract = it }
                             TickRow("Scan with Windows Defender", scanFinished, detail = "A threat is reported in a message.") { scanFinished = it }
+                            TickRow("Mark files as downloaded from the internet", markOfTheWeb, detail = "Windows then warns before it runs a downloaded program.") { markOfTheWeb = it }
+                            TickRow("Record YouTube livestreams from the start", liveFromStart) { liveFromStart = it }
+                            TickRow("Split videos into one file per chapter", splitChapters) { splitChapters = it }
+                            TickRow("Save videos as MP4", videosAsMp4) { videosAsMp4 = it }
+                            androidx.compose.material3.OutlinedTextField(
+                                value = ytdlpExtra, onValueChange = { ytdlpExtra = it }, singleLine = true,
+                                label = { Text("Extra yt-dlp options") },
+                                supportingText = { Text("To get part of a video, end its link with #t=1:00,2:30") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = torrentInterface, onValueChange = { torrentInterface = it }, singleLine = true,
+                                label = { Text("Torrents only over this network adapter") },
+                                supportingText = { Text("Your VPN's adapter name, e.g. wg0 or TAP-Windows. Torrents stop if it is off. Empty: any.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            TickRow("Add public trackers to public torrents", publicTrackers) { publicTrackers = it }
+                            androidx.compose.material3.OutlinedTextField(
+                                value = dataBudgetGb, onValueChange = { dataBudgetGb = it.filter(Char::isDigit).take(5) }, singleLine = true,
+                                label = { Text("Monthly data allowance (GB)") },
+                                supportingText = { Text(budgetNote.ifBlank { "Warns at 90% and when used up. Empty: off." }) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = virusTotalKey, onValueChange = { virusTotalKey = it }, singleLine = true,
+                                label = { Text("VirusTotal API key") },
+                                supportingText = { Text("Only a finished file's SHA-256 is sent, never the file. Empty: off.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = githubRepos, onValueChange = { githubRepos = it },
+                                label = { Text("Watch GitHub releases") },
+                                supportingText = { Text("owner/repo, one per line. A new release's installer is downloaded.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = wakeHosts, onValueChange = { wakeHosts = it },
+                                label = { Text("Wake-on-LAN") },
+                                supportingText = { Text("host | MAC, one per line. A download from that host wakes it first.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            TickRow("Compact download list", compactRows) { compactRows = it }
+                            TickRow("If a link is dead, try the Internet Archive's copy", waybackFallback, detail = "Sends the dead link to web.archive.org.") { waybackFallback = it }
+                            TickRow("Look up sites with secure DNS", secureDns, detail = "Asks Cloudflare over https instead of your network.") { secureDns = it }
+                            TickRow("Cut sponsor segments out of YouTube videos", sponsorBlock, detail = "Uses SponsorBlock, a community service (sponsor.ajay.app).") { sponsorBlock = it }
                             SectionHeading("Window")
                             TickRow("Close to the system tray", closeToTray) { closeToTray = it }
                             TickRow(
@@ -353,6 +415,10 @@ fun SettingsDialog(
                                 minLines = 2,
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                             )
+                            SectionHeading("Guide")
+                            var guideOpen by remember { mutableStateOf(false) }
+                            if (guideOpen) GuideDialog { guideOpen = false }
+                            OutlinedButton(onClick = { guideOpen = true }, modifier = Modifier.padding(bottom = 10.dp)) { Text("How to use ODM: guide") }
                             SectionHeading("Backup")
                             Text(
                                 "Saves your saved settings, queues, feeds and indexers to a file. The browser pairing code and cache folder stay with this computer.",
@@ -418,11 +484,33 @@ fun SettingsDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 6.dp)
                             )
+                            com.downloadhub.core.ProxyProfiles.parse(proxyProfiles).let { saved ->
+                                if (saved.isNotEmpty()) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                                        saved.forEach { profile ->
+                                            androidx.compose.material3.AssistChip(
+                                                onClick = {
+                                                    proxyType = profile.setting.type
+                                                    proxyHost = profile.setting.host
+                                                    proxyPort = if (profile.setting.port > 0) profile.setting.port.toString() else ""
+                                                },
+                                                label = { Text(profile.name) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             com.downloadhub.core.ProxyType.entries.forEach { type ->
                                 TickRow(type.label, proxyType == type) { if (it) proxyType = type }
                             }
                             val manual = proxyType == com.downloadhub.core.ProxyType.HTTP ||
                                 proxyType == com.downloadhub.core.ProxyType.SOCKS
+                            androidx.compose.material3.OutlinedTextField(
+                                value = proxyProfiles, onValueChange = { proxyProfiles = it },
+                                label = { Text("Saved proxies") },
+                                supportingText = { Text("Name | http or socks | host | port, one per line. Tap a name above to use it.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             if (manual) {
                                 Spacer(Modifier.height(8.dp))
                                 Row {
@@ -590,6 +678,22 @@ fun SettingsDialog(
                         startMinimised = startMinimised,
                         slowMode = slowMode,
                         autoExtract = autoExtract,
+                        sponsorBlock = sponsorBlock,
+                        markOfTheWeb = markOfTheWeb,
+                        liveFromStart = liveFromStart,
+                        splitChapters = splitChapters,
+                        videosAsMp4 = videosAsMp4,
+                        ytdlpExtra = ytdlpExtra.trim(),
+                        torrentInterface = torrentInterface.trim(),
+                        publicTrackers = publicTrackers,
+                        dataBudgetGb = dataBudgetGb.toIntOrNull() ?: 0,
+                        proxyProfiles = proxyProfiles.trim(),
+                        virusTotalKey = virusTotalKey.trim(),
+                        githubRepos = githubRepos.trim(),
+                        wakeHosts = wakeHosts.trim(),
+                        compactRows = compactRows,
+                        waybackFallback = waybackFallback,
+                        secureDns = secureDns,
                         scanFinished = scanFinished,
                         // Trimmed: a trailing space in a path is a folder that does not exist.
                         cacheDir = cache.trim(),

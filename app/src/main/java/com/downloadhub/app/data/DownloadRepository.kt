@@ -42,7 +42,7 @@ class DownloadRepository(
         val entity = DownloadEntity(
             id = UUID.randomUUID().toString(),
             source = request.source,
-            url = request.url,
+            url = if (request.source == com.downloadhub.app.data.model.DownloadSource.HTTP) com.downloadhub.core.PageLinks.direct(request.url) else request.url,
             fileName = fileName,
             mimeType = request.mimeType,
             category = category,

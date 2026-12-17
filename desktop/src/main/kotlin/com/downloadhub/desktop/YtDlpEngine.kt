@@ -1,5 +1,6 @@
 package com.downloadhub.desktop
 
+import com.downloadhub.core.SponsorBlock
 import com.downloadhub.core.ResetBypass
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -32,6 +33,21 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
 
     /** True once ffmpeg has been fetched; false is not an error, only a limitation. */
     val ffmpegReady: Boolean get() = ffmpeg.isFile && ffmpeg.length() > 0
+
+    /** yt-dlp needs ffprobe, beside ffmpeg, to cut a file. Fetched only when that is asked for. */
+    fun ensureFfprobe(): Boolean {
+        val probe = File(installDir, "ffprobe.exe")
+        if (probe.isFile && probe.length() > 0) return true
+        val archive = File(installDir, "ffprobe-download.zip")
+        return try {
+            download(FFMPEG_URL, archive)
+            unpackFfmpeg(archive, probe)
+        } catch (e: Exception) {
+            false
+        } finally {
+            archive.delete()
+        }
+    }
 
     /**
      * Copies the bundled yt-dlp out of the application into a writable location.
@@ -237,17 +253,17 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
      * folder is named after the build - `ffmpeg-9.0.2-essentials_build/` today - so
      * the path is matched rather than hard-coded.
      */
-    internal fun unpackFfmpeg(archive: File): Boolean = runCatching {
+    internal fun unpackFfmpeg(archive: File, target: File = ffmpeg): Boolean = runCatching {
         java.util.zip.ZipFile(archive).use { zip ->
             // Only bin/ffmpeg.exe. The same archive also carries ffprobe, presets,
             // headers and documentation, none of which is needed here.
             val entry = zip.stream().toList().firstOrNull { candidate ->
                 !candidate.isDirectory &&
-                    candidate.name.replace('\\', '/').substringAfterLast('/') == "ffmpeg.exe" &&
+                    candidate.name.replace('\\', '/').substringAfterLast('/') == target.name &&
                     candidate.name.replace('\\', '/').contains("/bin/")
             } ?: return@use false
 
-            val partial = File(installDir, "ffmpeg.exe.part")
+            val partial = File(installDir, target.name + ".part")
             partial.delete()
             zip.getInputStream(entry).use { input ->
                 partial.outputStream().use { sink -> input.copyTo(sink) }
@@ -258,8 +274,8 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
                 partial.delete()
                 return@use false
             }
-            ffmpeg.delete()
-            if (!partial.renameTo(ffmpeg)) {
+            target.delete()
+            if (!partial.renameTo(target)) {
                 partial.delete()
                 return@use false
             }
@@ -396,7 +412,13 @@ data class YtDlpResult(
  * file without guessing what yt-dlp named it. Progress is read from yt-dlp's own
  * machine-readable output rather than scraped from the terminal.
  */
-class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String? = { null }) {
+class YtDlpEngine(
+    private val tools: YtDlpTools,
+    private val sponsorBlock: () -> Boolean = { false },
+    private val liveFromStart: () -> Boolean = { false },
+    private val mediaArgs: (String, String) -> List<String> = { _, _ -> emptyList() },
+    private val proxy: () -> String? = { null }
+) {
 
     /** Every yt-dlp run goes through the proxy chosen in Settings; ffmpeg runs are left alone. */
     private fun withProxy(command: List<String>): List<String> {
@@ -524,13 +546,29 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
         // downloaded playlist a library rather than a folder of numbered files.
         args.add("--embed-metadata")
         if (request.audioOnly) args.add("--embed-thumbnail")
+        val cut = sponsorArgs(request.url)
+        args += com.downloadhub.core.LiveFromStart.args(liveFromStart(), request.url) + mediaArgs(request.url, targetDir.absolutePath)
         args += headerArgs(request.headers)
         args.add(request.url)
 
         // One runner for every download: it consumes output on its own thread while
         // waiting with a timeout, so a stalled transfer cannot hold the reading
         // thread past the wait the way the inline loop here used to.
-        return runStreaming(args, targetDir, onProgress)
+        return runCutting(args, cut, targetDir, onProgress)
+    }
+
+    private fun sponsorArgs(url: String): List<String> =
+        SponsorBlock.args(sponsorBlock(), url).takeIf { it.isNotEmpty() && tools.ffmpegReady && tools.ensureFfprobe() }.orEmpty()
+
+    /** Runs with the sponsor cut, and once more without it if the cut is what failed. */
+    private fun runCutting(args: List<String>, cut: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
+        // Ahead of the last argument: the proxy and reset handling expect the link last.
+        val result = runStreaming(args.dropLast(1) + cut + args.last(), targetDir, onProgress)
+        return if (cut.isNotEmpty() && !result.success && SponsorBlock.failed(result.message)) {
+            runStreaming(args, targetDir, onProgress)
+        } else {
+            result
+        }
     }
 
     /**
@@ -661,9 +699,10 @@ class YtDlpEngine(private val tools: YtDlpTools, private val proxy: () -> String
         // file, which is what makes a downloaded playlist a library rather than a
         // folder of "videoplayback" files. Needs ffmpeg, which is guaranteed above.
         args += listOf("--embed-metadata", "--embed-thumbnail")
+        args += com.downloadhub.core.LiveFromStart.args(liveFromStart(), url) + mediaArgs(url, targetDir.absolutePath)
         args += headerArgs(headers)
         args += url
-        return runStreaming(args, targetDir, onProgress)
+        return runCutting(args, sponsorArgs(url), targetDir, onProgress)
     }
 
     /**

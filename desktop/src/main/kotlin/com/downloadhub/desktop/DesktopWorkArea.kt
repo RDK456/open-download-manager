@@ -79,6 +79,10 @@ class DesktopWorkArea(private val settings: () -> DesktopSettings) : WorkArea {
         if (!source.renameTo(target)) {
             Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
+        if (settings().markOfTheWeb && System.getProperty("os.name").startsWith("Windows")) {
+            // An NTFS alternate stream; on FAT or a network share it fails and the file is simply unmarked.
+            runCatching { File(target.path + ":Zone.Identifier").writeText("[ZoneTransfer]\r\nZoneId=3\r\n") }
+        }
         return PublishedTarget(target.absolutePath)
     }
 

@@ -155,7 +155,7 @@ class ContextMenuAndCacheTest {
             ContextAction.Remove, ContextAction.Options, ContextAction.SetLocation,
             ContextAction.Rename, ContextAction.OpenFolder, ContextAction.CopyMagnet,
             ContextAction.ExportTorrent, ContextAction.AutomaticManagement,
-            ContextAction.Open, ContextAction.CopyPath, ContextAction.CopyLink
+            ContextAction.Open, ContextAction.CopyPath, ContextAction.CopyLink, ContextAction.Tags, ContextAction.ShowQr, ContextAction.Preview
         ).forEach { action ->
             assertTrue("action $action has no label", contextActionLabel(action).isNotBlank())
         }

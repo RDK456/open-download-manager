@@ -5,7 +5,17 @@ import java.util.zip.ZipFile
 
 /** What happens to a finished file: unzip it, scan it. Each step reports instead of throwing. */
 object PostDownload {
-    /**
+        /** Hex SHA-256 of a file, read in pieces. */
+    fun sha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1 shl 16)
+            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+/**
      * Unzips [zip] into a folder named after it, beside it. Returns the folder, or null when
      * the file is not a readable zip. Entries that would land outside the folder ("zip slip")
      * are skipped, and the archive is left alone unless everything was written.

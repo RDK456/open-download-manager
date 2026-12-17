@@ -1,87 +1,99 @@
-# Open Download Manager (ODM)
+<div align="center">
 
-**Free, open source, no ads.** One download manager for **Android** and **Windows**: HTTP and FTP links,
-YouTube, torrents and streams in a single queue — with browser extensions for Chrome and Firefox.
+# Open Download Manager
+
+### The free download manager for **Android** and **Windows**.
+Links, YouTube, torrents and streams in one fast queue. No ads. No account. Open source.
 
 [**Download the latest release**](https://github.com/RDK456/open-download-manager/releases/latest) ·
-[Features](#features) · [Install](#install)
+[Quick guide](#quick-guide) · [Features](#features) · [Install](#install)
 
 [![Get it on Orion Store](https://raw.githubusercontent.com/RookieEnough/Orion-Store/refs/heads/main/assets/orion-badge.png)](https://rookieenough.github.io/Orion-Data/app/?id=open-download-manager)
 
 <img src="docs/screenshots/desktop.png" alt="Windows app" width="820">
 
-<p>
-  <img src="docs/screenshots/desktop-download-window.png" width="400" alt="Per-download window with file details and connections">
-</p>
+</div>
 
-<p>
-  <img src="docs/screenshots/android-downloads.png" width="200" alt="Download queue">
-  <img src="docs/screenshots/android-discover.png" width="200" alt="Discover">
-  <img src="docs/screenshots/android-archive.png" width="200" alt="Internet Archive browser">
-  <img src="docs/screenshots/android-youtube.png" width="200" alt="YouTube downloader">
+<p align="center">
+  <img src="docs/screenshots/android-downloads.png" width="190" alt="Download queue">
+  <img src="docs/screenshots/android-youtube.png" width="190" alt="YouTube downloader">
+  <img src="docs/screenshots/android-discover.png" width="190" alt="Discover">
+  <img src="docs/screenshots/android-archive.png" width="190" alt="Internet Archive browser">
 </p>
 
 ## Why people use it
 
 | | |
 |---|---|
-| **Built for speed** | Every file is split over up to 16 parallel connections (8 by default) with a large read buffer, to use as much of your line as the server allows. When one connection finishes early, it takes over part of the biggest remaining piece. A live speed graph and each connection's progress show it working. |
-| **All-in-one** | Links, YouTube, torrents, HLS/DASH streams, archive.org and free media — one queue, one app, Android and Windows. |
-| **Never starts over** | Pause, crash, sleep or lose Wi-Fi — downloads resume where they stopped, and retry on their own. |
-| **Watch while it downloads** | Torrents can play in order, so you start the video before it finishes. |
-| **Catches everything** | Chrome and Firefox extensions grab downloads and streams from the page. |
-| **Yours** | No account and no ads. Open source. |
+| ⚡ **Fast** | Every file is split over up to 16 parallel connections and a finished connection helps with the biggest piece left. A live speed graph shows it working. |
+| 🧰 **All in one** | Links, FTP, YouTube, torrents, HLS/DASH streams, archive.org: one queue, one app, on phone and PC. |
+| 🔁 **Never starts over** | Pause, crash, sleep or lose Wi-Fi: downloads resume where they stopped and retry by themselves. |
+| 🪦 **Dead links come back** | A link that is gone can be fetched from the Internet Archive; a metalink falls back to the next mirror. |
+| 🌐 **Catches everything** | Chrome and Firefox extensions pick up downloads and streams from the page, also in the background. |
+| 📱 **Phone and PC together** | Send a link from the phone to the PC, or watch the PC's downloads from the phone. |
+| 🔒 **Yours** | No account, no ads, no tracking. Open source. |
+
+## Quick guide
+
+The same guide is inside both apps: **Settings → How to use ODM**.
+
+| | Do this |
+|---|---|
+| ➕ **Add a download** | Phone: share a link to ODM, or tap **+** and paste. PC: press **Ctrl+V**, or drop a link or file on the window. A GitHub or Hugging Face file page is turned into the real file. |
+| 🎬 **Save a video** | Paste the video link and pick the quality or audio only. End a link with `#t=1:00,2:30` to save just that part. |
+| 🧲 **Get a torrent** | Paste a magnet link or open a `.torrent`, choose the files, and press **Play now** to watch while it downloads. On PC, right-click → **Show QR code** to open it on a phone. |
+| 🗂️ **Find it again** | Files are sorted into folders by type. Search by name, link or your own **tags** (PC: right-click → Tags). |
+| 📤 **Hand it to the other device** | Phone → open a download → **Send to PC**. PC → turn on phone remote in Settings and enter the PIN on the phone. |
+| 🛡️ **Check it** | Open a finished download → **Check on VirusTotal** (your own key; only the file's fingerprint is sent). For an APK, see its package, version and signer first. |
+
+<p align="center">
+  <img src="docs/screenshots/desktop-download-window.png" width="420" alt="Per-download window with file details and connections">
+  <img src="docs/screenshots/chrome-extension.png" width="420" alt="Browser extension">
+</p>
 
 ## Features
 
-**Downloading**
-- **Fast, resumable downloads** — segmented HTTP/HTTPS with pause, resume, retry, per-file speed limits and a one-click **slow mode**.
-- **FTP** — `ftp://` links download over one connection and resume when the server allows it (plain FTP only, which does not encrypt the password).
-- **Mirrors** — on Windows, add spare links to a download; if the main one fails, the next is tried.
-- **Self-healing** — retries after a dropped connection or when the PC wakes from sleep; swap an expired link for a fresh one and keep your progress.
-- **Batch download** — paste many links at once, or a range like `file[001-120].jpg`. Duplicates are caught for you.
-- **Queues and scheduler** — several queues, start and stop times, reorder with move up / down. Each queue has its own retry count. On Windows it also has a "when done" action and can wake the PC to run; on Android it can alert you when it finishes.
-- **Expired links** — when a link stops working, the app looks once on the page it came from for a fresh one and carries on, when it can tell which file is the same.
-- **Download history** — data downloaded each day and the fastest speed reached.
-- **When done** — exit, sleep, hibernate, lock, shut down or open the folder once the queue finishes.
+### Downloading
+- **Fast, resumable** segmented HTTP/HTTPS with pause, resume, retry, per-file speed limits and a one-click slow mode.
+- **FTP** links resume when the server allows it.
+- **Dead links and mirrors**: fetch the Internet Archive copy of a dead link, use `.metalink` files, add spare links (PC), swap an expired link and keep your progress.
+- **Batch**: many links at once, or a range like `file[001-120].jpg`; duplicates are caught.
+- **Queues and schedule**: several queues with start and stop times, per-queue retries, and a "when done" action on PC.
+- **Smart links**: GitHub and Hugging Face file pages download the real file.
+- **Monthly data allowance** with a warning at 90% and when used up.
+- **Proxy profiles**: save several proxies and switch in one click. **Secure DNS** (DNS over HTTPS) is one switch.
+- **Wake-on-LAN**: wake a machine before downloading from it.
 
-**Video, audio and torrents**
-- **YouTube** — videos, whole playlists, albums and channels; pick the quality or save audio as M4A, MP3, Opus or WAV.
-- **Many more sites** — paste a video page from any site yt-dlp reads and pick the quality; for some social posts it cannot read, third-party lookup services are tried ([privacy](PRIVACY.md)).
-- **Stream grabber** — HLS (`.m3u8`) and DASH (`.mpd`) streams are merged into one file (DRM-protected streams are refused).
-- **Torrents** — magnet links and `.torrent` files, file selection, and **Play now** to watch while downloading.
-- **Internet Archive** — browse all of archive.org and download a whole item in one click.
-- **Free books, movies, music and TV** — public-domain and freely licensed sources, plus a built-in player.
+### Video, audio and torrents
+- **YouTube** videos, playlists and channels, and about a thousand other sites; pick the quality or save audio (M4A, MP3, Opus, WAV).
+- **SponsorBlock**: cut sponsor segments out of videos.
+- **Livestreams from the start**, **split by chapter**, **save as MP4**, and **clip cut** with `#t=start,end`.
+- **Stream grabber** for HLS and DASH (DRM-protected streams are refused).
+- **Torrents**: magnet and `.torrent`, file selection, play while downloading, QR code for a magnet (PC).
+- **Cross-seed** (PC): files already in the folder are checked and shared, and only the rest is downloaded.
+- **Torrent privacy**: only download torrents while a VPN is on (phone); bind to one network adapter with a kill switch (PC). Add public trackers when a torrent has too few.
+- **Internet Archive** and free books, movies, music and TV, with a built-in player.
 
-**Built-in browser**
-- **Download from any page** — a list of the files and streams on the page, with a quality choice for video.
-- **Blocks ads and pop-ups**, with a list of sites you allow.
-- **The usual tools** — tabs, private tabs, bookmarks, history and find in page. On Windows: a bookmarks bar, reopen closed tab and Chrome-style shortcuts. On Android: its own bottom tab, print or save as PDF, and add a page to the home screen.
+### Automatic
+- **RSS feeds** and **YouTube channel watching** download new items by themselves.
+- **GitHub release watcher**: owner/repo, one per line; a new release's file for your device is downloaded.
+- **MCP server** (PC): let an AI tool list, add, pause and resume downloads. Local only, protected by a secret.
+- **Command line and JSON-RPC** (PC), described below.
 
-**Finding things**
-- **Torrent search** and **RSS feeds**, inside the app.
+### Built-in browser
+- A list of the files and streams on the page, with a quality choice for video; blocks ads and pop-ups; tabs, private tabs, bookmarks, history, find in page.
+- **Save a page for offline reading** (phone): one file in Downloads/ODM/Pages.
 
-**After the download**
-- **Checksums** — verify MD5, SHA-1, SHA-256 or SHA-512 on finished files, on Android and Windows.
-- **Auto-unzip and virus scan** — optionally unzip archives and scan new files with Windows Defender.
-- **Removed-file cleanup** — a finished file deleted outside the app is struck through, then leaves the list after about 10 minutes.
+### After the download
+- **Checksums** (MD5, SHA-1, SHA-256, SHA-512), **VirusTotal** lookup, **APK info** (package, version, signer), optional auto-unzip and a Windows Defender scan.
+- **ZIP peek**: see what is inside an archive before downloading it all.
+- **Preview** (PC): a picture, the first lines of a text file, or the contents of a zip or APK, from the right-click menu.
+- **Tags** and search, **duplicate finder** and a **command palette** (Ctrl+K) on PC.
 
-**Windows extras**
-- **Per-download window** — progress, speed, time left, file details, each connection's progress and one-click speed limits. Each download has its own window; minimise or close it and the download carries on.
-- **Double-click** a finished download to open the file.
-- **Mini window** — a small always-on-top list of what is downloading, with pause and resume.
-- **Limits** — a data allowance over a number of hours, and a connection count of its own for chosen servers.
-- **GitHub mirror** — optionally fetch public GitHub files through a mirror you choose, with GitHub as the fallback. Off by default; only use a mirror you trust, as it can change what it serves.
-- **Your cache folder** — partial files, helper tools and update downloads go to the folder you pick. Settings, the queue and the app itself stay in their usual places.
-- **Control from your phone** — watch and pause downloads from any phone on your Wi-Fi, protected by a PIN.
-- **Quiet start** — started with Windows, it waits in the tray without loading its window.
-- **Interface zoom**, system tray, start with Windows, and a translucent download window.
-
-**Everywhere**
-- **Browser integration** — Chrome and Firefox extensions hand downloads and page media to the app, with a per-site exclude list. If the Windows app is closed, they start it (allow the browser's one-time prompt).
-- **Automatic updates** — the app checks GitHub and installs new versions for you.
-- **Live Updates** — on Android 16, a running download can show its progress in the status bar.
-- **Themes** — light, dark and AMOLED, with nine colour palettes.
+### Made to be comfortable
+- **Phone**: swipe a row right to pause or resume, left to remove; home-screen widget with Paste link; lock the app with your screen lock; Live Updates in the status bar on Android 16.
+- **PC**: per-download window, mini window, compact rows, system tray, start with Windows, quiet start, translucent window, interface zoom, double-click to open.
+- **Themes**: light, dark and AMOLED with nine palettes. Automatic updates.
 
 ## Command line and local API (Windows)
 

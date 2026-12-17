@@ -222,7 +222,8 @@ class YouTubeListingTest {
             .substringBefore("What the site actually offers")
         assertTrue(
             "the download path must use the shared runner",
-            download.contains("return runStreaming(args, targetDir, onProgress)")
+            download.contains("return runCutting(args, cut, targetDir, onProgress)") &&
+                engine.contains("val result = runStreaming(")
         )
         assertFalse(
             "the inline read-then-wait loop must be gone",

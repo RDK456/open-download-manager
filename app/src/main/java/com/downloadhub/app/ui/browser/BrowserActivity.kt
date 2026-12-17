@@ -693,6 +693,33 @@ open class BrowserActivity : ComponentActivity() {
         getSystemService(android.print.PrintManager::class.java)?.print(name, web.createPrintDocumentAdapter(name), null)
     }
 
+    /** Saves the page as one .mht file in Downloads, to read without a connection. */
+    internal fun saveOffline(tab: Tab) {
+        val web = tab.web ?: return
+        val name = tab.title.ifBlank { "page" }.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60) + ".mht"
+        val temp = java.io.File(cacheDir, "offline-page.mht")
+        web.saveWebArchive(temp.absolutePath, false) { saved ->
+            if (saved == null) { toast("Could not save this page"); return@saveWebArchive }
+            Thread {
+                val ok = runCatching {
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.Downloads.MIME_TYPE, "multipart/related")
+                            put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/ODM/Pages")
+                        }
+                        val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)!!
+                        contentResolver.openOutputStream(uri)!!.use { out -> java.io.File(saved).inputStream().use { it.copyTo(out) } }
+                    } else {
+                        // shortcut: Android 8 keeps it in the app's own folder, which the file manager cannot open.
+                        java.io.File(getExternalFilesDir("pages"), name).let { java.io.File(saved).copyTo(it, overwrite = true) }
+                    }
+                }.isSuccess
+                runOnUiThread { toast(if (ok) "Saved to Downloads/ODM/Pages" else "Could not save this page") }
+            }.start()
+        }
+    }
+
     /** A home-screen icon that opens this page in the browser. */
     internal fun addToHome(tab: Tab) {
         if (!androidx.core.content.pm.ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {

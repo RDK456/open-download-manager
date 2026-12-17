@@ -212,6 +212,7 @@ fun DownloadDetailsSheet(
             item.outputPath?.let { DetailRow("Location", it, maxLines = 2) }
             if (item.status == DownloadStatus.COMPLETED) item.outputPath?.let { SubtitleFinder(item.fileName, it) }
             if (item.status == DownloadStatus.COMPLETED) item.outputPath?.let { ChecksumCheck(it) }
+            ExtraActions(item.url, item.outputPath, item.status == DownloadStatus.COMPLETED)
             if (item.status == DownloadStatus.FAILED) {
                 val error = com.downloadhub.app.ui.expressive.model.friendlyError(item.errorMessage)
                 Text(error.short, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleSmall)

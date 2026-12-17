@@ -553,6 +553,7 @@ fun main(args: Array<String>) {
                             onChooseCacheFolder = controller.actions.chooseCacheFolder,
                             onToggleCapture = controller.actions.setBrowserCapture,
                             onToggleRemote = controller.actions.setRemote,
+                            budgetNote = state.budgetNote,
                             extensionReady = state.extensionReady,
                             extensionPath = state.extensionPath,
                             onOpenExtensionFolder = controller.actions.openExtensionFolder,

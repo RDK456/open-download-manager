@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.downloadhub.core.DisplayFormat
 import com.downloadhub.core.LinkParser
 import com.downloadhub.core.TorrentAddRequest
+import com.downloadhub.core.CrossSeed
 import com.downloadhub.core.TorrentFile
 import com.downloadhub.core.TorrentMetainfo
 import com.downloadhub.core.TorrentSelection
@@ -133,11 +134,11 @@ fun NewDownloadDialog(
         val pending = PendingDownload.forLink(link)
         if (pending == null) {
             problem = "That is not a link, a magnet or a file on this computer."
-        } else if (!pending.isTorrent && LinkParser.sourceFor(pending.link) == com.downloadhub.core.DownloadSource.HTTP) {
+        } else if (!pending.isTorrent && !com.downloadhub.core.Metalink.looksLike(pending.link) && LinkParser.sourceFor(pending.link) == com.downloadhub.core.DownloadSource.HTTP) {
             checking = true
             scope.launch {
                 when {
-                    !com.downloadhub.core.PageScanner().isPage(pending.link) -> onSubmit(pending)
+                    !com.downloadhub.core.PageScanner().isPage(com.downloadhub.core.PageLinks.direct(pending.link)) -> onSubmit(pending)
                     reads(pending.link) -> onVideo(pending.link)
                     else -> onPage(pending.link)
                 }
@@ -524,6 +525,18 @@ fun AddDownloadDialog(
                             else "${DisplayFormat.bytes(free)} free on this drive",
                             fontSize = 11.sp,
                             color = if (short) AppTheme.Palette.error else DIALOG_SECONDARY,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                    if (metainfo.files.isNotEmpty()) {
+                        // Files already in this folder are checked, not downloaded again.
+                        val have = remember(metainfo, directory, folder) {
+                            CrossSeed.found(metainfo.files, File(directory), folder)
+                        }
+                        if (have.matching > 0) Text(
+                            "${have.matching} of ${have.total} files are already in this folder. They are checked and shared, and only the rest is downloaded.",
+                            fontSize = 11.sp,
+                            color = DIALOG_SECONDARY,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }

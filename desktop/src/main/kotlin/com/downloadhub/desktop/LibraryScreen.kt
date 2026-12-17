@@ -1,5 +1,6 @@
 package com.downloadhub.desktop
 
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.text.style.TextDecoration
 import kotlinx.coroutines.Dispatchers
@@ -189,6 +190,9 @@ fun LibraryScreen(
     var contextAt by remember { mutableStateOf(IntOffset.Zero) }
     /** Which download is being renamed. */
     var renaming by remember { mutableStateOf<String?>(null) }
+    var tagging by remember { mutableStateOf<String?>(null) }
+    var qrFor by remember { mutableStateOf<String?>(null) }
+    var previewFor by remember { mutableStateOf<String?>(null) }
     /** Which download is being given a different folder. */
     var relocating by remember { mutableStateOf<String?>(null) }
     /** Which bottom pane is open on the torrents tab. */
@@ -333,6 +337,55 @@ fun LibraryScreen(
     // Ctrl+A first, so typing in the search box never removes a download.
     val keyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    var paletteOpen by remember { mutableStateOf(false) }
+    var duplicates by remember { mutableStateOf<List<List<java.io.File>>?>(null) }
+    val paletteScope = androidx.compose.runtime.rememberCoroutineScope()
+    if (paletteOpen) {
+        fun panel(search: Boolean = false, youTube: Boolean = false, rss: Boolean = false) {
+            searchOpen = search; youTubeOpen = youTube; rssOpen = rss; extraPanel = null
+        }
+        val finished = all.filter { it.status == DownloadStatus.COMPLETED }
+        CommandPalette(
+            listOf(
+                PaletteCommand("Add download", onOpenAdd),
+                PaletteCommand("Pause all", actions.pauseAll),
+                PaletteCommand("Resume all", actions.resumeAll),
+                PaletteCommand("Settings", onOpenSettings),
+                PaletteCommand("Go to downloads") { panel() },
+                PaletteCommand("Go to search") { panel(search = true) },
+                PaletteCommand("Go to YouTube") { panel(youTube = true) },
+                PaletteCommand("Go to RSS feeds") { panel(rss = true) },
+                PaletteCommand("Find duplicate files") {
+                    paletteScope.launch {
+                        duplicates = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            duplicateFiles(finished.map { java.io.File(it.location) })
+                        }
+                    }
+                },
+                PaletteCommand("Check for updates", actions.checkForUpdates),
+                PaletteCommand("Quit", onQuit)
+            ) + finished.map { item ->
+                PaletteCommand("Open: " + java.io.File(item.location).name) { actions.openDownloadFile(item.location) }
+            },
+            onDismiss = { paletteOpen = false; runCatching { keyFocus.requestFocus() } }
+        )
+    }
+    duplicates?.let { groups ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { duplicates = null },
+            confirmButton = { androidx.compose.material3.TextButton({ duplicates = null }) { Text("Close") } },
+            title = { Text(if (groups.isEmpty()) "No duplicate files" else "Files with identical content") },
+            text = {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(
+                        if (groups.isEmpty()) "Every finished download is different."
+                        else groups.joinToString("\n\n") { group -> group.joinToString("\n") { it.path } },
+                        modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())
+                    )
+                }
+            }
+        )
+    }
     Surface(
         modifier = Modifier
             .fillMaxSize()
@@ -342,6 +395,7 @@ fun LibraryScreen(
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                 when {
                     event.isCtrlPressed && event.key == Key.N -> { onOpenAdd(); true }
+                    event.isCtrlPressed && event.key == Key.K -> { paletteOpen = true; true }
                     event.isCtrlPressed && UiZoom.onKey(event.key) -> true
                     // Ctrl+V with links on the clipboard opens the add dialog already filled.
                     event.isCtrlPressed && event.key == Key.V && clipboardLink() != null -> { onOpenAdd(); true }
@@ -686,6 +740,7 @@ fun LibraryScreen(
                                     )
                                    } else {
                                     DownloadRow(
+                                        compact = state.settings.compactRows,
                                         item = item,
                                         palette = state.palette,
                                         layout = table,
@@ -880,6 +935,9 @@ fun LibraryScreen(
                         ContextAction.Options -> optionsFor = item.id
                         ContextAction.SetLocation -> relocating = item.id
                         ContextAction.Rename -> renaming = item.id
+                        ContextAction.Tags -> tagging = item.id
+                        ContextAction.Preview -> previewFor = item.id
+                        ContextAction.ShowQr -> qrFor = magnetLinkFor(item)
                         ContextAction.Open -> actions.openDownloadFile(item.location)
                         ContextAction.OpenFolder -> actions.revealDownload(item.location)
                         ContextAction.CopyPath -> item.location?.let(actions.copyToClipboard)
@@ -939,6 +997,23 @@ fun LibraryScreen(
                 count = moving.size,
                 onPick = { id -> actions.moveToQueue(moving, id); moving = emptySet() },
                 onDismiss = { moving = emptySet() }
+            )
+        }
+
+        qrFor?.let { QrDialog(it) { qrFor = null } }
+
+        all.firstOrNull { it.id == previewFor }?.let { item ->
+            PreviewDialog(item.fileName, java.io.File(item.location ?: ""), onDismiss = { previewFor = null })
+        }
+
+        all.firstOrNull { it.id == tagging }?.let { item ->
+            TagsDialog(
+                current = item.tags,
+                onConfirm = { tags ->
+                    actions.setTags(item.id, tags)
+                    tagging = null
+                },
+                onDismiss = { tagging = null }
             )
         }
 
@@ -2158,7 +2233,8 @@ private fun DownloadRow(
     /** Opens this download's own settings. */
     onOptions: () -> Unit,
     /** Right-click: the menu every other torrent client opens. */
-    onContext: (Int, Int) -> Unit = { _, _ -> }
+    onContext: (Int, Int) -> Unit = { _, _ -> },
+    compact: Boolean = false
 ) {
     val running = item.status == DownloadStatus.RUNNING
     // The press handler is installed once; reading these through State is what keeps it
@@ -2196,7 +2272,7 @@ private fun DownloadRow(
                     if (currentStatus == DownloadStatus.COMPLETED) currentOpenFile() else DownloadWindows.show(item.id)
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 8.dp, vertical = if (compact) 1.dp else 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // The column stays 26 wide so it lines up with the header; the box drawn in it is
@@ -2264,7 +2340,7 @@ private fun DownloadRow(
                         overflow = TextOverflow.Ellipsis,
                         textDecoration = if (removed) TextDecoration.LineThrough else null
                     )
-                    Text(
+                    if (!compact || removed || item.status != DownloadStatus.COMPLETED) Text(
                         if (removed) "Removed from folder"
                         else if (item.totalBytes > 0 && item.status != DownloadStatus.COMPLETED) {
                             DisplayFormat.bytes(item.bytesDownloaded) + " of " + DisplayFormat.bytes(item.totalBytes)
@@ -2564,7 +2640,8 @@ internal fun QueuedDownload.toCoreItem() = DownloadItem(
     uploadedBytes = uploadedBytes,
     completedAt = completedAt,
     queueId = queueId,
-    request = com.downloadhub.core.HttpRequestOptions(requestHeaders, cookies, username, password, postData)
+    request = com.downloadhub.core.HttpRequestOptions(requestHeaders, cookies, username, password, postData),
+    tags = tags
 )
 
 /** How long a status message stays before clearing itself. */

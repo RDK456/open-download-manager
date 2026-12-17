@@ -9,7 +9,11 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "PC: double-click and Open file try harder to open a finished file, and say why when they cannot."
+        "Dead links can come back from the Internet Archive, and .metalink files fall back to the next mirror.",
+        "New guide in Settings: every feature with its steps.",
+        "Save videos your way: skip sponsors, record livestreams from the start, split by chapter, cut a clip.",
+        "Phone: swipe rows to pause or remove, Send to PC, APK details, VirusTotal check, app lock.",
+        "PC: tags, QR code for magnets, command palette (Ctrl+K), MCP server for AI tools."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

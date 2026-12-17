@@ -316,8 +316,12 @@ class TorrentEngine(
         }
         pack.setInteger(settings_pack.int_types.in_enc_policy.swigValue(), policy)
         pack.setInteger(settings_pack.int_types.out_enc_policy.swigValue(), policy)
-        if (s.listenPort in 1..65535) {
+        if (s.bindAddress.isNotBlank()) {
+            pack.listenInterfaces("${s.bindAddress}:${s.listenPort.coerceIn(0, 65535)}")
+        } else if (s.listenPort in 1..65535) {
             pack.listenInterfaces("0.0.0.0:${s.listenPort},[::]:${s.listenPort}")
+        } else {
+            pack.listenInterfaces("0.0.0.0:6881,[::]:6881")
         }
         return pack
     }
@@ -468,6 +472,13 @@ class TorrentEngine(
             val info = TorrentInfo(torrentFile)
             val hash = info.infoHash().toHex()
             sessionManager.download(info, saveDirectory, null, null, null, flags)
+            // Only here, where the metainfo is known: a magnet might turn out to be private.
+            if (sessionSettings?.publicTrackers == true && !info.swig().priv()) {
+                runCatching { sessionManager.find(info.infoHash()) }.getOrNull()?.let { handle ->
+                    val existing = handle.trackers().map { it.url() }.toSet()
+                    PUBLIC_TRACKERS.filter { it !in existing }.forEach { handle.addTracker(org.libtorrent4j.AnnounceEntry(it)) }
+                }
+            }
             hash
         } else {
             val params = AddTorrentParams.parseMagnetUri(item.url)
@@ -622,5 +633,9 @@ data class TorrentSessionSettings(
     val portForwarding: Boolean = true,
     val encryption: TorrentEncryption = TorrentEncryption.ALLOWED,
     val maxConnections: Int = 0,
-    val anonymousMode: Boolean = false
+    val anonymousMode: Boolean = false,
+    /** The only local address torrents may use, for a VPN. Blank means any; 127.0.0.1 cuts them off. */
+    val bindAddress: String = "",
+    /** Add the well-known open trackers to every torrent that is not private. */
+    val publicTrackers: Boolean = false
 )

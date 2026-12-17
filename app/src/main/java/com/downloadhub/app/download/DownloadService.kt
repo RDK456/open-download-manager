@@ -112,6 +112,13 @@ class DownloadService : Service() {
 
         observeQueue(dao)
         observeSettings(settings)
+        scope.launch {
+            // shortcut: re-read once a minute rather than observed, the toggle takes up to a minute to apply.
+            while (true) {
+                com.downloadhub.core.SecureDns.enabled = settings.currentAdvanced().secureDns
+                delay(SETTINGS_TICK_MILLIS)
+            }
+        }
         observeHoldRules()
         scope.launch {
             val maxConcurrent = settings.currentDownloadSettings().maxConcurrent
@@ -159,6 +166,8 @@ class DownloadService : Service() {
     override fun onDestroy() {
         isAlive = false
         holdWakeLock(false)
+        // What came in since the last minute's look would otherwise never be counted.
+        runCatching { trackBudget(kotlinx.coroutines.runBlocking { app.container.settings.currentAdvanced().dataBudgetGb }) }
         scope.cancel()
         if (::torrentEngine.isInitialized) runCatching { torrentEngine.shutdown() }
         super.onDestroy()
@@ -183,7 +192,8 @@ class DownloadService : Service() {
                 kotlinx.coroutines.flow.flow { while (true) { emit(Unit); delay(SETTINGS_TICK_MILLIS) } }
             ) { download, advanced, _ -> download to advanced }.collectLatest { (download, advanced) ->
                 app.container.speedLimiter.setLimit(advanced.downloadLimit(download.speedLimitBytesPerSecond))
-                runCatching { torrentEngine.applySettings(advanced.torrentSession(download.speedLimitBytesPerSecond)) }
+                trackBudget(advanced.dataBudgetGb)
+                runCatching { torrentEngine.applySettings(advanced.torrentSession(download.speedLimitBytesPerSecond, vpnOn())) }
                 val filterFile = advanced.ipFilterPath.takeIf { advanced.ipFilterEnabled && it.isNotBlank() }?.let { java.io.File(it) }
                 val key = filterFile?.let { it.path + "@" + it.lastModified() }.orEmpty()
                 if (key != appliedFilter) {
@@ -264,6 +274,7 @@ class DownloadService : Service() {
                 )
                 if (!queueReady) return@collectLatest
                 val active = items.filter { it.status.isActive }
+                com.downloadhub.app.widget.DownloadWidget.show(applicationContext, active.size)
                 if (active.isEmpty()) {
                     stopIfIdle()
                     return@collectLatest
@@ -352,6 +363,26 @@ class DownloadService : Service() {
         }
     }
 
+    /** Adds what came in since the last look to this month's total, and says so at 90% and at the limit. */
+    private fun trackBudget(gb: Int) {
+        val now = com.downloadhub.core.NetworkMeter.bytes
+        val file = java.io.File(filesDir, "data-budget.txt")
+        val saved = runCatching { file.readText().split('|') }.getOrDefault(emptyList())
+        val key = com.downloadhub.core.DataBudget.monthKey()
+        val fresh = saved.getOrNull(0) != key
+        val used = (if (fresh) 0L else saved.getOrNull(1)?.toLongOrNull() ?: 0L) + (now - budgetLast).coerceAtLeast(0)
+        budgetLast = now
+        val (level, text) = com.downloadhub.core.DataBudget.warning(used, gb * 1_000_000_000L, if (fresh) 0 else saved.getOrNull(2)?.toIntOrNull() ?: 0)
+        runCatching { file.writeText("$key|$used|$level") }
+        text?.let { DownloadNotifications.showInfo(applicationContext, "budget", "Data allowance", it) }
+    }
+
+    private fun vpnOn(): Boolean {
+        val manager = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        return manager.getNetworkCapabilities(manager.activeNetwork)
+            ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+
     /** Retries transient failures up to the configured limit before giving up. */
     private suspend fun handleFailure(item: DownloadEntity, error: Throwable) {
         val settings = app.container.settings.currentDownloadSettings()
@@ -377,6 +408,19 @@ class DownloadService : Service() {
             if (fresh != null && dao.getById(item.id)?.status == DownloadStatus.RUNNING) {
                 dao.updateUrl(item.id, fresh, System.currentTimeMillis())
                 dao.setStatus(item.id, DownloadStatus.QUEUED, "Link refreshed", System.currentTimeMillis())
+                delay(RETRY_DELAY_MILLIS)
+                enqueue(item.id)
+                return
+            }
+        }
+        if (item.source == DownloadSource.HTTP && app.container.settings.currentAdvanced().waybackFallback) {
+            val current = dao.getById(item.id) ?: return
+            val request = current.toCoreItem().request
+            val plain = request.cookies.isBlank() && request.username.isEmpty() && request.headers.keys.all { it.equals("Referer", true) }
+            val copy = if (plain) com.downloadhub.core.Wayback.find(current.url, message) else null
+            if (copy != null && current.status == DownloadStatus.RUNNING) {
+                dao.updateUrl(item.id, copy, System.currentTimeMillis())
+                dao.setStatus(item.id, DownloadStatus.QUEUED, "Trying the Internet Archive's copy", System.currentTimeMillis())
                 delay(RETRY_DELAY_MILLIS)
                 enqueue(item.id)
                 return
@@ -833,6 +877,9 @@ class DownloadService : Service() {
     }
 
     companion object {
+        /** What the meter read when this month's total last took it: the meter counts from process start and outlives the service. */
+        private var budgetLast = 0L
+
 /**
          * Bytes fetched per file, per download.
          *

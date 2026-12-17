@@ -97,6 +97,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -181,6 +184,18 @@
             or leaving the page cancelled it. dataSync keeps it alive in the
             background with an ongoing notification until the APK is fetched.
         -->
+        <receiver
+            android:name=".widget.DownloadWidget"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_downloads_info" />
+        </receiver>
+
         <receiver
             android:name=".download.ResumeReceiver"
             android:exported="false">

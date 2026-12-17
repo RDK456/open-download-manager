@@ -191,6 +191,19 @@ object DownloadNotifications {
         notify(context, QUEUE_ID + queue.id.hashCode(), notification)
     }
 
+    fun showInfo(context: Context, key: String, title: String, text: String) {
+        val notification = NotificationCompat.Builder(context, COMPLETE_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_download)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(contentIntent(context, null))
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        notify(context, WATCH_ID + key.hashCode(), notification)
+    }
+
     fun showWatch(context: Context, query: String, names: List<String>) {
         val notification = NotificationCompat.Builder(context, COMPLETE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_download)

@@ -116,6 +116,24 @@ fun AdvancedSettingsScreen(
                     Text(type.label.replace("Windows", "system"), Modifier.padding(start = 8.dp))
                 }
             }
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.proxyProfiles, onValueChange = { draft = draft.copy(proxyProfiles = it) },
+                label = { androidx.compose.material3.Text("Saved proxies") },
+                supportingText = { androidx.compose.material3.Text("Name | http or socks | host | port, one per line. Tap a name to use it.") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                com.downloadhub.core.ProxyProfiles.parse(draft.proxyProfiles).forEach { profile ->
+                    androidx.compose.material3.AssistChip(
+                        onClick = {
+                            draft = draft.copy(proxy = profile.setting)
+                            proxyHost = profile.setting.host
+                            proxyPort = if (profile.setting.port > 0) profile.setting.port.toString() else ""
+                        },
+                        label = { androidx.compose.material3.Text(profile.name) }
+                    )
+                }
+            }
             if (draft.proxy.type == ProxyType.HTTP || draft.proxy.type == ProxyType.SOCKS) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(proxyHost, { proxyHost = it.trim() }, label = { Text("Host") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -130,6 +148,62 @@ fun AdvancedSettingsScreen(
             if (draft.mobileBoost) {
                 OutlinedTextField(mobileLimit, { mobileLimit = it.filter(Char::isDigit).take(6) }, label = { Text("Mobile data per day, MB") }, singleLine = true, keyboardOptions = number, modifier = Modifier.fillMaxWidth())
             }
+        }
+
+        Section("YouTube") {
+            Toggle("Cut sponsor segments out of videos", draft.sponsorBlock) { draft = draft.copy(sponsorBlock = it) }
+            Toggle("Record livestreams from the start", draft.liveFromStart) { draft = draft.copy(liveFromStart = it) }
+            Toggle("Split videos into one file per chapter", draft.splitChapters) { draft = draft.copy(splitChapters = it) }
+            Toggle("Save videos as MP4", draft.videosAsMp4) { draft = draft.copy(videosAsMp4 = it) }
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.ytdlpExtra, onValueChange = { draft = draft.copy(ytdlpExtra = it) }, singleLine = true,
+                label = { androidx.compose.material3.Text("Extra yt-dlp options") },
+                supportingText = { androidx.compose.material3.Text("To get part of a video, end its link with #t=1:00,2:30") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            Toggle("Torrents only when a VPN is on", draft.torrentsVpnOnly) { draft = draft.copy(torrentsVpnOnly = it) }
+            Toggle("Lock the app with the screen lock", draft.appLock) { draft = draft.copy(appLock = it) }
+            Toggle("Add public trackers to public torrents", draft.publicTrackers) { draft = draft.copy(publicTrackers = it) }
+            androidx.compose.material3.OutlinedTextField(
+                value = if (draft.dataBudgetGb > 0) draft.dataBudgetGb.toString() else "",
+                onValueChange = { draft = draft.copy(dataBudgetGb = it.filter(Char::isDigit).take(5).toIntOrNull() ?: 0) },
+                singleLine = true, keyboardOptions = number,
+                label = { androidx.compose.material3.Text("Monthly data allowance (GB)") },
+                supportingText = { androidx.compose.material3.Text("Warns at 90% and when used up. Empty: off.") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.virusTotalKey, onValueChange = { draft = draft.copy(virusTotalKey = it) }, singleLine = true,
+                label = { androidx.compose.material3.Text("VirusTotal API key") },
+                supportingText = { androidx.compose.material3.Text("Used by Check on VirusTotal in a file's details. Only its SHA-256 is sent.") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.githubRepos, onValueChange = { draft = draft.copy(githubRepos = it) },
+                label = { androidx.compose.material3.Text("Watch GitHub releases") },
+                supportingText = { androidx.compose.material3.Text("owner/repo, one per line. A new release's APK is downloaded.") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.wakeHosts, onValueChange = { draft = draft.copy(wakeHosts = it) },
+                label = { androidx.compose.material3.Text("Wake-on-LAN") },
+                supportingText = { androidx.compose.material3.Text("host | MAC, one per line. A download from that host wakes it first.") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.pcAddress, onValueChange = { draft = draft.copy(pcAddress = it) }, singleLine = true,
+                label = { androidx.compose.material3.Text("PC address") },
+                supportingText = { androidx.compose.material3.Text("Shown in the PC app's Settings under phone remote, e.g. 192.168.1.5:38622") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            androidx.compose.material3.OutlinedTextField(
+                value = draft.pcPin, onValueChange = { draft = draft.copy(pcPin = it.filter(Char::isDigit).take(8)) }, singleLine = true, keyboardOptions = number,
+                label = { androidx.compose.material3.Text("PC PIN") },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth()
+            )
+            Toggle("If a link is dead, try the Internet Archive's copy", draft.waybackFallback) { draft = draft.copy(waybackFallback = it) }
+            Toggle("Look up sites with secure DNS", draft.secureDns) { draft = draft.copy(secureDns = it) }
+            Hint("Uses SponsorBlock, a community service (sponsor.ajay.app).")
         }
 
         Section("Sites") {

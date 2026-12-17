@@ -136,7 +136,9 @@ data class DownloadItem(
     /** Which queue starts it. See [QueueRules]. */
     val queueId: String = QueueRules.MAIN,
     /** Extra headers, cookies and a login, sent with every request for this file. */
-    val request: HttpRequestOptions = HttpRequestOptions()
+    val request: HttpRequestOptions = HttpRequestOptions(),
+    /** Words the person filed it under, comma separated; search finds them. */
+    val tags: String = ""
 ) {
 
     /**

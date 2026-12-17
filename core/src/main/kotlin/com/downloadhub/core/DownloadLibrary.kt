@@ -346,7 +346,8 @@ data class LibraryQuery(
         if (search.isNotBlank()) {
             val needle = search.trim()
             if (!item.fileName.contains(needle, ignoreCase = true) &&
-                !item.url.contains(needle, ignoreCase = true)
+                !item.url.contains(needle, ignoreCase = true) &&
+                !item.tags.contains(needle, ignoreCase = true)
             ) {
                 return false
             }

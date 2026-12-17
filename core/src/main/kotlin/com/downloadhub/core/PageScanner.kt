@@ -105,6 +105,9 @@ class PageScanner {
                     val location = connection.getHeaderField("Location")
                     if (status in 300..399 && !location.isNullOrBlank()) {
                         current = resolveLocation(current, location) ?: return@runCatching false
+                    } else if (status == 404 || status == 410) {
+                        // A dead link is not a page to browse: let it fail as a download, where the archive copy can step in.
+                        return@runCatching false
                     } else {
                         return@runCatching connection.contentType.orEmpty().contains("html", true) &&
                             !connection.getHeaderField("Content-Disposition").orEmpty().trim().startsWith("attachment", true)

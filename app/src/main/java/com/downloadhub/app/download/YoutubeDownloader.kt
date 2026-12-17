@@ -293,7 +293,12 @@ class YoutubeDownloader(
         }
     }
 
-    private suspend fun fetch(item: DownloadEntity, serviceScope: CoroutineScope, viaHelper: Boolean = false) = coroutineScope {
+    private suspend fun fetch(
+        item: DownloadEntity,
+        serviceScope: CoroutineScope,
+        viaHelper: Boolean = false,
+        sponsor: Boolean = true
+    ): Unit = coroutineScope {
         val proxy = proxyArg(item.url)
         val info = YoutubeDL.getInstance().getInfo(
             YoutubeDLRequest(item.url).apply {
@@ -327,8 +332,14 @@ class YoutubeDownloader(
 
         val workDirectory = storage.workDirectory(item.id)
         workDirectory.mkdirs()
+        val sponsorArgs = com.downloadhub.core.SponsorBlock.args(sponsor && settings.currentAdvanced().sponsorBlock, item.url)
         val request = YoutubeDLRequest(item.url).apply {
             addProxy(proxy)
+            sponsorArgs.chunked(2).forEach { (name, value) -> addOption(name, value) }
+            com.downloadhub.core.LiveFromStart.args(settings.currentAdvanced().liveFromStart, item.url).forEach { addOption(it) }
+            settings.currentAdvanced().let {
+                com.downloadhub.core.MediaExtras.args(item.url, it.splitChapters, it.videosAsMp4, it.ytdlpExtra)
+            }.let { if (it.isNotEmpty()) addCommands(it) }
             addOption("--no-playlist")
             addOption("--newline")
             addOption("--continue")
@@ -391,6 +402,9 @@ class YoutubeDownloader(
             throw CancellationException("YouTube download paused", cancelled)
         } catch (interrupted: InterruptedException) {
             throw CancellationException("YouTube download paused", interrupted)
+        } catch (failure: YoutubeDLException) {
+            if (sponsorArgs.isEmpty() || !com.downloadhub.core.SponsorBlock.failed(failure.message)) throw failure
+            return@coroutineScope fetch(item, serviceScope, viaHelper, sponsor = false)
         }
 
         ensureActive()
@@ -417,6 +431,15 @@ class YoutubeDownloader(
             // signal because yt-dlp can deliver m4a from a video URL.
             category = item.category.toCoreCategory()
         )
+        // Split into chapters: the chapter files are the point, and only the largest was published above.
+        if (settings.currentAdvanced().splitChapters) {
+            finished.filter { it != completedFile && !pieces.containsMatchIn(it.name) && it.extension.lowercase() !in sideFiles }
+                .forEach { extra ->
+                    runCatching {
+                        storage.publishFile(extra, extra.name, settings.currentDestinationTreeUri(), item.category.toCoreCategory())
+                    }
+                }
+        }
         workDirectory.deleteRecursively()
         val mime = mimeFor(completedFile)
         val now = System.currentTimeMillis()

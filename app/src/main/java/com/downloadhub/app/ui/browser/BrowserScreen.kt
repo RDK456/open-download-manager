@@ -321,6 +321,7 @@ internal fun BrowserScreen(browser: BrowserActivity) {
                             if (!browser.incognito) item("Bookmark") { browser.store.bookmark(tab.url, tab.title); browser.toast("Bookmarked") }
                             item("Share") { browser.share(tab.url) }
                             item("Print or save as PDF") { browser.printPage(tab) }
+                            item("Save page for offline") { browser.saveOffline(tab) }
                             if (!browser.incognito) item("Add to Home screen") { browser.addToHome(tab) }
                             item("Site settings") { panel = Panel.SITE }
                         }

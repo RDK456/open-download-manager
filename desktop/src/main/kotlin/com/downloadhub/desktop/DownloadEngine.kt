@@ -285,6 +285,14 @@ class DownloadEngine(
                         scope.launch { delay(500); resume(id) }
                         return@launch
                     }
+                    if (spare != null && settingsState.value.waybackFallback && spare.plainRequest()) {
+                        val copy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.downloadhub.core.Wayback.find(spare.url, reason) }
+                        if (copy != null && store.get(id)?.status == DownloadStatus.RUNNING) {
+                            store.update(id) { it.copy(url = copy) }
+                            scope.launch { delay(500); resume(id) }
+                            return@launch
+                        }
+                    }
                     val expired = com.downloadhub.core.LinkRefresh.looksExpired(reason)
                     // Once per download: ask the page it came from for a fresh link.
                     if (expired && spare != null && refreshed.add(id)) {
@@ -390,3 +398,8 @@ class DownloadEngine(
 private fun DownloadStatus.isSettled() = this == DownloadStatus.COMPLETED || this == DownloadStatus.FAILED
 private fun DownloadStatus.isLive() =
     this == DownloadStatus.RUNNING || this == DownloadStatus.QUEUED || this == DownloadStatus.RESOLVING
+
+/** No cookies, login or custom headers: nothing that belongs only to the original site. */
+private fun QueuedDownload.plainRequest(): Boolean = toCoreItem().request.let { r ->
+    r.cookies.isBlank() && r.username.isEmpty() && r.headers.keys.all { it.equals("Referer", true) }
+}

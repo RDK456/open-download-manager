@@ -64,7 +64,8 @@ object RssSync {
                 val key = feed.url + "|" + item.guid
                 if (seen.add(key)) {
                     newlySeen += key
-                    if (!firstRead && rules.any { it.matches(item.title) }) download(context, container, item)
+                    val wanted = com.downloadhub.core.YouTubeFeeds.isWatch(feed.url) || rules.any { it.matches(item.title) }
+                    if (!firstRead && wanted) download(context, container, item)
                 }
             }
             feed.url to items
@@ -104,6 +105,7 @@ class RssWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             runCatching { RssSync.refresh(applicationContext, app.container) }
         }
         runCatching { WatchSync.refresh(applicationContext, app.container) }
+        runCatching { GithubWatch.refresh(applicationContext, app.container) }
         return Result.success()
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="paste_link"
+        android:icon="@drawable/ic_launcher_monochrome"
+        android:shortcutShortLabel="@string/shortcut_paste_link">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.opendownloadmanager.app"
+            android:targetClass="com.downloadhub.app.ui.MainActivity">
+            <extra android:name="from_clipboard" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

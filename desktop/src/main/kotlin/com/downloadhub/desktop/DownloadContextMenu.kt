@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -77,6 +78,12 @@ sealed interface ContextAction {
     /** Renames the finished file, on disk and in the list. */
     data object Rename : ContextAction
 
+    /** A quick look at a finished file: picture, first lines, or what an archive holds. */
+    data object Preview : ContextAction
+
+    /** Files the download under words of the person's own, which search finds. */
+    data object Tags : ContextAction
+
     /** Opens the finished file in its default app. Same as double-clicking the row. */
     data object Open : ContextAction
 
@@ -94,6 +101,9 @@ sealed interface ContextAction {
 
     /** Copies the magnet link to the clipboard. */
     data object CopyMagnet : ContextAction
+
+    /** Shows the magnet link as a QR code, for a phone to scan. */
+    data object ShowQr : ContextAction
 
     /** Saves the .torrent file somewhere else. */
     data object ExportTorrent : ContextAction
@@ -139,7 +149,10 @@ sealed interface ContextAction {
  */
 fun contextActions(item: DownloadItem, hasContentFiles: Boolean): List<ContextAction> = buildList {
     // First, because it is what double-click does and what a finished file is for.
-    if (item.status == DownloadStatus.COMPLETED && hasContentFiles) add(ContextAction.Open)
+    if (item.status == DownloadStatus.COMPLETED && hasContentFiles) {
+        add(ContextAction.Open)
+        add(ContextAction.Preview)
+    }
     when (item.status) {
         DownloadStatus.RUNNING, DownloadStatus.RESOLVING, DownloadStatus.QUEUED ->
             add(ContextAction.Pause)
@@ -166,6 +179,7 @@ fun contextActions(item: DownloadItem, hasContentFiles: Boolean): List<ContextAc
     if (item.status == DownloadStatus.COMPLETED && hasContentFiles) {
         add(ContextAction.Rename)
     }
+    add(ContextAction.Tags)
     if (hasContentFiles) add(ContextAction.OpenFolder)
     if (item.status == DownloadStatus.COMPLETED && hasContentFiles) add(ContextAction.CopyPath)
     if (item.status == DownloadStatus.COMPLETED && hasContentFiles && !item.isTorrent &&
@@ -178,6 +192,7 @@ fun contextActions(item: DownloadItem, hasContentFiles: Boolean): List<ContextAc
         add(ContextAction.ForceRecheck)
         add(ContextAction.ForceReannounce)
         add(ContextAction.CopyMagnet)
+        add(ContextAction.ShowQr)
         add(ContextAction.ExportTorrent)
     }
     add(ContextAction.AutomaticManagement)
@@ -195,12 +210,15 @@ fun contextActionLabel(action: ContextAction): String = when (action) {
     ContextAction.Options -> "Options..."
     ContextAction.SetLocation -> "Set location..."
     ContextAction.Rename -> "Rename..."
+    ContextAction.Tags -> "Tags..."
+    ContextAction.Preview -> "Preview"
     ContextAction.Open -> "Open"
     ContextAction.OpenFolder -> "Open destination folder"
     ContextAction.CopyPath -> "Copy file path"
     ContextAction.FindSubtitles -> "Find subtitles"
     ContextAction.CopyLink -> "Copy download link"
     ContextAction.CopyMagnet -> "Copy magnet link"
+    ContextAction.ShowQr -> "Show QR code"
     ContextAction.ExportTorrent -> "Export .torrent..."
     ContextAction.AutomaticManagement -> "Automatic Torrent Management"
     ContextAction.MoveToQueue -> "Move to queue..."
@@ -361,6 +379,28 @@ fun RenameDownloadDialog(currentName: String, onConfirm: (String) -> Unit, onDis
     )
 }
 
+/** Asks for the words a download is filed under, comma separated. */
+@Composable
+fun TagsDialog(current: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var tags by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = APP_DIALOG_PROPERTIES,
+        title = { Text("Tags") },
+        text = {
+            OutlinedTextField(
+                value = tags,
+                onValueChange = { tags = it },
+                label = { Text("Tags, separated by commas") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().onEnter(true) { onConfirm(tags.trim()) }
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(tags.trim()) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
 /** Asks where an unfinished download should be written. */
 @Composable
 fun SetLocationDialog(
@@ -398,5 +438,28 @@ fun SetLocationDialog(
             ) { Text("Set") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+/** A QR code of [text], drawn as black squares on white. */
+@Composable
+fun QrDialog(text: String, onDismiss: () -> Unit) {
+    val matrix = remember(text) {
+        com.google.zxing.qrcode.QRCodeWriter().encode(text, com.google.zxing.BarcodeFormat.QR_CODE, 0, 0, mapOf(com.google.zxing.EncodeHintType.MARGIN to 2))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        properties = APP_DIALOG_PROPERTIES,
+        title = { Text("Scan with a phone") },
+        text = {
+            androidx.compose.foundation.Canvas(Modifier.size(260.dp)) {
+                drawRect(androidx.compose.ui.graphics.Color.White)
+                val cell = size.width / matrix.width
+                for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+                    if (matrix.get(x, y)) drawRect(androidx.compose.ui.graphics.Color.Black, androidx.compose.ui.geometry.Offset(x * cell, y * cell), androidx.compose.ui.geometry.Size(cell + 0.5f, cell + 0.5f))
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
 }

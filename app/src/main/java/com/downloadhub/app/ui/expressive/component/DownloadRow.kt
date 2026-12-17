@@ -1,5 +1,6 @@
 package com.downloadhub.app.ui.expressive.component
 
+import com.downloadhub.app.ui.swipeToAct
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,13 @@ fun DownloadRow(
     // One node for a screen reader: the description, opening, selecting and the row's actions
     // all live here. The list item inside is cleared of its own semantics (touch still works), so
     // there is no second, half-labelled node to land on. Retry is offered as an action.
-    androidx.compose.foundation.layout.Box(modifier.semantics(mergeDescendants = true) {
+    val swipe = when {
+        selected -> null
+        model.canPause || model.canResume -> onPauseOrResume
+        model.isError -> onRetry
+        else -> null
+    }
+    androidx.compose.foundation.layout.Box(modifier.swipeToAct(swipe).semantics(mergeDescendants = true) {
             contentDescription = spoken
             this.selected = selected
             customActions = actions

@@ -301,7 +301,29 @@ class HttpDownloader(
     private fun open(item: DownloadItem, range: String?, other: (URL) -> java.net.URLConnection? = { null }): HttpURLConnection {
         // A file-host page link becomes its direct URL here, so every connection of a
         // download (and a resume later) starts from the real file.
-        val url = URL(HostResolver.resolve(item.url, proxy))
+        var url = URL(HostResolver.resolve(item.url, proxy))
+        var request = item.request
+        var connection = connect(item, url, request, range, other)
+        // HttpURLConnection follows redirects only within one scheme, and "http moved to
+        // https" is the commonest redirect there is.
+        var hops = 0
+        while (url.protocol == "http" && request.body.isEmpty() && hops++ < 5) {
+            // A connection that fails is handed back as it is: callers deal with that where they read the answer.
+            val code = try { connection.responseCode } catch (_: IOException) { break }
+            val next = httpsUpgrade(url, code, connection.getHeaderField("Location")) ?: break
+            connection.disconnect()
+            // Cookies and logins were given for one site and stay with it.
+            if (!next.host.equals(url.host, ignoreCase = true)) request = HttpRequestOptions()
+            url = next
+            connection = connect(item, url, request, range, other)
+        }
+        return connection
+    }
+
+    private fun connect(
+        item: DownloadItem, url: URL, request: HttpRequestOptions, range: String?,
+        other: (URL) -> java.net.URLConnection?
+    ): HttpURLConnection {
         val raw = other(url)
             ?: ResetBypass.proxyFor(item.url, proxy)?.let { url.openConnection(it) } ?: url.openConnection()
         return (raw as HttpURLConnection).apply {
@@ -311,13 +333,13 @@ class HttpDownloader(
             setRequestProperty("Accept-Encoding", "identity")
             setRequestProperty("User-Agent", item.userAgent ?: "ODM/1.0")
             // After the engine's own headers, so one typed for this download wins.
-            item.request.applyTo(this)
+            request.applyTo(this)
             if (range != null) {
                 setRequestProperty("Range", range)
                 item.etag?.let { setRequestProperty("If-Range", it) }
                     ?: item.lastModified?.let { setRequestProperty("If-Range", it) }
             }
-            item.request.sendBody(this)
+            request.sendBody(this)
         }
     }
 
@@ -573,6 +595,12 @@ class HttpDownloader(
         const val BROWSER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
+}
+
+/** Where an http request was redirected to, when that is an https address; else null. */
+internal fun httpsUpgrade(from: URL, code: Int, location: String?): URL? {
+    if (code !in setOf(301, 302, 303, 307, 308) || location == null) return null
+    return runCatching { URL(from, location) }.getOrNull()?.takeIf { it.protocol == "https" }
 }
 
 private class HttpStatusException(val code: Int) : IOException("Server returned HTTP $code")

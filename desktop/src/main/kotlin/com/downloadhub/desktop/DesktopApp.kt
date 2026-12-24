@@ -110,6 +110,8 @@ fun SettingsDialog(
     var splitChapters by remember { mutableStateOf(settings.splitChapters) }
     var videosAsMp4 by remember { mutableStateOf(settings.videosAsMp4) }
     var ytdlpExtra by remember { mutableStateOf(settings.ytdlpExtra) }
+    var cookiesBrowser by remember { mutableStateOf(settings.cookiesBrowser) }
+    var cookiesFile by remember { mutableStateOf(settings.cookiesFile) }
     var torrentInterface by remember { mutableStateOf(settings.torrentInterface) }
     var publicTrackers by remember { mutableStateOf(settings.publicTrackers) }
     var dataBudgetGb by remember { mutableStateOf(if (settings.dataBudgetGb > 0) settings.dataBudgetGb.toString() else "") }
@@ -274,6 +276,17 @@ fun SettingsDialog(
                                 value = ytdlpExtra, onValueChange = { ytdlpExtra = it }, singleLine = true,
                                 label = { Text("Extra yt-dlp options") },
                                 supportingText = { Text("To get part of a video, end its link with #t=1:00,2:30") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = cookiesBrowser, onValueChange = { cookiesBrowser = it }, singleLine = true,
+                                label = { Text("Use the sign-in from this browser") },
+                                supportingText = { Text("For private posts: firefox, edge, chrome or brave. Firefox works best. Empty: none.") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            androidx.compose.material3.OutlinedTextField(
+                                value = cookiesFile, onValueChange = { cookiesFile = it }, singleLine = true,
+                                label = { Text("Or a cookies.txt file") },
                                 modifier = Modifier.fillMaxWidth()
                             )
                             androidx.compose.material3.OutlinedTextField(
@@ -684,6 +697,8 @@ fun SettingsDialog(
                         splitChapters = splitChapters,
                         videosAsMp4 = videosAsMp4,
                         ytdlpExtra = ytdlpExtra.trim(),
+                        cookiesBrowser = cookiesBrowser.trim(),
+                        cookiesFile = cookiesFile.trim().removeSurrounding("\""),
                         torrentInterface = torrentInterface.trim(),
                         publicTrackers = publicTrackers,
                         dataBudgetGb = dataBudgetGb.toIntOrNull() ?: 0,

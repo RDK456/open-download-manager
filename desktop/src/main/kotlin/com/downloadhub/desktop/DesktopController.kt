@@ -278,7 +278,7 @@ class DesktopController(
     private val settingsState = MutableStateFlow(DesktopSettings.load())
     private val area = DesktopWorkArea { settingsState.value }
     private val tools = YtDlpTools()
-    private val ytdlp: YtDlpEngine = YtDlpEngine(tools, { settingsState.value.sponsorBlock }, { settingsState.value.liveFromStart }, { url, dir -> settingsState.value.let { com.downloadhub.core.MediaExtras.args(url, it.splitChapters, it.videosAsMp4, it.ytdlpExtra, dir) } }) { settingsState.value.proxySetting().ytDlpArg() }
+    private val ytdlp: YtDlpEngine = YtDlpEngine(tools, { settingsState.value.sponsorBlock }, { settingsState.value.liveFromStart }, { url, dir -> settingsState.value.let { com.downloadhub.core.MediaExtras.args(url, it.splitChapters, it.videosAsMp4, it.ytdlpExtra, dir) } }, { settingsState.value.proxySetting().ytDlpArg() }) { settingsState.value.let { com.downloadhub.core.Gallery.cookieArgs(it.cookiesBrowser, it.cookiesFile) } }
 
     private val engine: DownloadEngine = DownloadEngine(
         store = store,
@@ -1600,6 +1600,10 @@ class DesktopController(
                         return@launch
                     }
                 }
+                if ((fetched.error != null || fetched.entries.isEmpty()) && com.downloadhub.core.Gallery.reads(url)) {
+                    done(YtDlpEngine.PlaylistFetch("Pictures", listOf(com.downloadhub.core.Gallery.entry(url)), false, null))
+                    return@launch
+                }
                 val standIn = fetched.error?.let { com.downloadhub.core.MediaHelpers.standIn(url) }
                 done(if (standIn == null) fetched else YtDlpEngine.PlaylistFetch(standIn.title, listOf(standIn), true, null))
             }
@@ -2165,7 +2169,38 @@ class DesktopController(
     /** YouTube downloads with a yt-dlp running, so a resume and a restart never start one twice. */
     private val ytRunning: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
+    /** A gallery is a folder of its own, and the row points at the folder. */
+    private fun publishGallery(id: String, url: String, outputPath: String?, category: com.downloadhub.core.DownloadCategory, files: List<File>) {
+        val chosen = outputPath?.takeIf { it.isNotBlank() && !File(it).isFile }?.let { File(it) }
+        val site = runCatching { java.net.URI(url).host.removePrefix("www.") }.getOrDefault("gallery")
+        val folder = File(chosen ?: File(settingsState.value.downloadDirFile(), "Galleries"), "$site ${id.take(8)}")
+        val size = files.sumOf { it.length() }
+        files.forEach { area.publishFile(it, it.name, folder.absolutePath, category) }
+        store.update(id) {
+            it.copy(
+                status = DownloadStatus.COMPLETED, location = folder.absolutePath,
+                bytesDownloaded = size, totalBytes = size, fileName = folder.name
+            )
+        }
+    }
+
+    /** A long Spotify playlist must not start a search per song all at once. */
+    private val songSlots = kotlinx.coroutines.sync.Semaphore(3)
+
     private suspend fun runYtDlp(id: String) {
+        val url = store.get(id)?.url.orEmpty()
+        if (!com.downloadhub.core.Spotify.isSpotify(url)) return runYtDlpNow(id)
+        val before = store.get(id)?.status
+        songSlots.acquire()
+        // Removed or paused while it waited its turn: nothing to do.
+        try {
+            if (store.get(id)?.status == before) runYtDlpNow(id)
+        } finally {
+            songSlots.release()
+        }
+    }
+
+    private suspend fun runYtDlpNow(id: String) {
         if (!ytRunning.add(id)) return
         try {
             runYtDlpOnce(id)
@@ -2239,11 +2274,62 @@ class DesktopController(
             }
         }
 
-        var result = ytdlp.download(request, jobDir, progress)
+        var songName: String? = null
+        if (com.downloadhub.core.Spotify.isSpotify(item.url)) {
+            val listing = com.downloadhub.core.Spotify.read(item.url)
+            if (listing != null && !listing.single) {
+                // An album or playlist becomes one row per song.
+                queueYouTubeEntries(listing.entries(), true, null, item.audioFormat ?: "mp3")
+                store.remove(id, deleteFiles = false)
+                store.persist()
+                refresh()
+                return
+            }
+            val track = listing?.tracks?.firstOrNull()
+            val found = track?.let { ytdlp.findSong(it) }
+            if (track == null || found == null) {
+                store.update(id) {
+                    it.copy(
+                        status = DownloadStatus.FAILED,
+                        errorMessage = if (track == null) com.downloadhub.core.Spotify.UNREADABLE else "No matching song found on YouTube."
+                    )
+                }
+                store.persist()
+                refresh()
+                return
+            }
+            songName = track.name
+            fun literal(text: String) = text.replace("%", "%%").replace(":", "\\:")
+            request = request.copy(
+                url = found.url, audioOnly = true, audioFormat = item.audioFormat ?: "mp3", maxHeight = null,
+                videoFormatId = null, audioFormatId = null, headers = emptyMap(),
+                extra = listOf(
+                    "--parse-metadata", "${literal(track.title)}:%(meta_title)s",
+                    "--parse-metadata", "${literal(track.artists)}:%(meta_artist)s"
+                )
+            )
+        }
+
+        val picturesFirst = com.downloadhub.core.Gallery.first(item.url)
+        var result = if (picturesFirst) ytdlp.gallery(item.url, jobDir) else ytdlp.download(request, jobDir, progress)
+        var gallery = picturesFirst
+        if (!gallery && (!result.success || result.producedFiles.isEmpty()) &&
+            com.downloadhub.core.Gallery.reads(item.url) && stillWanted(id)
+        ) {
+            jobDir.deleteRecursively()
+            val pictures = ytdlp.gallery(item.url, jobDir)
+            if (pictures.success) {
+                result = pictures
+                gallery = true
+            } else if ("signed-in" in pictures.message) {
+                // Says what to do about it, which yt-dlp's own words do not.
+                result = pictures
+            }
+        }
         var viaHelper = false
         // The third-party lookups, one after another, only for a post yt-dlp could not read - and
         // not for a row paused or removed while it ran.
-        val failed = !result.success || result.producedFiles.isEmpty()
+        val failed = !gallery && (!result.success || result.producedFiles.isEmpty())
         if (failed && !item.playlist && com.downloadhub.core.MediaHelpers.supports(item.url) && stillWanted(id)) {
             val audioOnly = request.audioOnly
             com.downloadhub.core.MediaHelpers.tryEach(item.url, audioOnly) { media ->
@@ -2263,15 +2349,23 @@ class DesktopController(
             }
         }
 
-        if (result.success && result.producedFiles.isNotEmpty()) {
+        if (gallery && result.success && result.producedFiles.size > 1) {
+            publishGallery(id, item.url, item.outputPath, item.category, result.producedFiles)
+        } else if (result.success && result.producedFiles.isNotEmpty()) {
             val first = result.producedFiles.first()
             // Read the size before publishing. publishFile renames the file, so
             // afterwards first.length() is 0 and the row would show a finished
             // 32 MB video as zero bytes.
             val size = first.length()
             // A helper's address names the file with a hash; the row's own name is better.
-            val name = if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, first.name) else first.name
-            val published = area.publishFile(first, name, null, item.category)
+            val name = songName?.let { "$it.${first.extension}" }
+                ?: if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, first.name) else first.name
+            val category = when {
+                songName != null -> com.downloadhub.core.DownloadCategory.AUDIO
+                gallery -> com.downloadhub.core.LinkParser.categoryFor(DownloadSource.HTTP, name)
+                else -> item.category
+            }
+            val published = area.publishFile(first, name, null, category)
             result.producedFiles.filter { it != first }.forEach { it.delete() }
             store.update(id) {
                 it.copy(
@@ -2279,7 +2373,8 @@ class DesktopController(
                     location = published.location,
                     bytesDownloaded = size,
                     totalBytes = size,
-                    fileName = File(published.location).name
+                    fileName = File(published.location).name,
+                    category = category
                 )
             }
         } else {

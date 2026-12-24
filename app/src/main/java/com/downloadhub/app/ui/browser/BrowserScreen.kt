@@ -116,6 +116,19 @@ import com.composables.icons.lucide.Tv
 import com.composables.icons.lucide.X
 import com.downloadhub.app.ui.formatBytes
 import com.downloadhub.core.BrowserRules
+import androidx.compose.ui.text.style.TextAlign
+import com.composables.icons.lucide.Bookmark
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Monitor
+import com.composables.icons.lucide.Printer
+import com.composables.icons.lucide.Save
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Settings
+import com.composables.icons.lucide.Share2
+import com.composables.icons.lucide.Shield
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.Undo2
 import com.downloadhub.core.Browsing
 
 private const val MAX_BATCH = 20
@@ -309,30 +322,38 @@ internal fun BrowserScreen(browser: BrowserActivity) {
                     IconButton(onClick = { menu = true }) { Icon(Lucide.EllipsisVertical, contentDescription = "Browser menu") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         @Composable
-                        fun item(label: String, action: () -> Unit) =
-                            DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; action() })
-                        item("New tab") { browser.newTab(null) }
-                        if (browser.closed.isNotEmpty()) item("Reopen closed tab") { browser.reopenClosed() }
+                        fun item(label: String, icon: ImageVector, action: () -> Unit) = DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = { Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp)) },
+                            onClick = { menu = false; action() }
+                        )
+                        item("New tab", Lucide.Plus) { browser.newTab(null) }
                         if (!browser.incognito && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            item("New incognito window") { BrowserActivity.openIncognito(browser) }
+                            item("New incognito window", Lucide.EyeOff) { BrowserActivity.openIncognito(browser) }
                         }
-                        item("Files on this page (${tab.found.size})") { browser.measure(tab); browser.scan(tab); panel = Panel.FOUND }
-                        if (tab.url.startsWith("http")) {
-                            if (!browser.incognito) item("Bookmark") { browser.store.bookmark(tab.url, tab.title); browser.toast("Bookmarked") }
-                            item("Share") { browser.share(tab.url) }
-                            item("Print or save as PDF") { browser.printPage(tab) }
-                            item("Save page for offline") { browser.saveOffline(tab) }
-                            if (!browser.incognito) item("Add to Home screen") { browser.addToHome(tab) }
-                            item("Site settings") { panel = Panel.SITE }
-                        }
+                        if (browser.closed.isNotEmpty()) item("Reopen closed tab", Lucide.Undo2) { browser.reopenClosed() }
+                        HorizontalDivider()
                         if (!browser.incognito) {
-                            item("Bookmarks") { panel = Panel.BOOKMARKS }
-                            item("History") { panel = Panel.HISTORY }
+                            item("Bookmarks", Lucide.Bookmark) { panel = Panel.BOOKMARKS }
+                            item("History", Lucide.History) { panel = Panel.HISTORY }
                         }
-                        item("Find in page") { query = ""; finding = true }
-                        item(if (tab.desktop) "Mobile site" else "Desktop site") { browser.setDesktop(tab, !tab.desktop) }
-                        if (!browser.incognito) item("Browser settings") { panel = Panel.SETTINGS }
-                        item(if (browser.incognito) "Close incognito" else "Close browser") { browser.finish() }
+                        item("Files on this page (${tab.found.size})", Lucide.Download) { browser.measure(tab); browser.scan(tab); panel = Panel.FOUND }
+                        if (tab.url.startsWith("http")) {
+                            HorizontalDivider()
+                            if (!browser.incognito) item("Bookmark this page", Lucide.Star) { browser.store.bookmark(tab.url, tab.title); browser.toast("Bookmarked") }
+                            item("Share", Lucide.Share2) { browser.share(tab.url) }
+                        }
+                        item("Find in page", Lucide.Search) { query = ""; finding = true }
+                        item(if (tab.desktop) "Mobile site" else "Desktop site", Lucide.Monitor) { browser.setDesktop(tab, !tab.desktop) }
+                        if (tab.url.startsWith("http")) {
+                            item("Save page for offline", Lucide.Save) { browser.saveOffline(tab) }
+                            item("Print or save as PDF", Lucide.Printer) { browser.printPage(tab) }
+                            if (!browser.incognito) item("Add to Home screen", Lucide.House) { browser.addToHome(tab) }
+                            item("Site settings", Lucide.Shield) { panel = Panel.SITE }
+                        }
+                        HorizontalDivider()
+                        if (!browser.incognito) item("Settings", Lucide.Settings) { panel = Panel.SETTINGS }
+                        item(if (browser.incognito) "Close incognito" else "Close browser", Lucide.X) { browser.finish() }
                     }
                 }
             }
@@ -463,25 +484,63 @@ private fun StartPage(browser: BrowserActivity) {
     val prefs = browser.prefs
     val bookmarks = remember { if (browser.incognito || !prefs.showBookmarks) emptyList() else browser.store.bookmarks() }
     val history = remember { if (browser.incognito) emptyList() else browser.store.history() }
-    val frequent = if (!prefs.showFrequent) emptyList() else history.filter { it.visits > 1 }.sortedByDescending { it.visits }.take(6)
+    val frequent = if (!prefs.showFrequent) emptyList() else history.filter { it.visits > 1 }.sortedByDescending { it.visits }.take(8)
+    val tiles = (bookmarks.take(8) + frequent).distinctBy { it.url }.take(12)
+    val recent = history.take(8)
 
     Surface(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.padding(horizontal = 16.dp)) {
             item {
-                Text(if (browser.incognito) "Incognito" else "Browser", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 16.dp))
-                Text(
-                    "Files and videos a page loads show up under the download button.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                Column(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        if (browser.incognito) Lucide.EyeOff else Lucide.Shield, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp)
+                    )
+                    Text(
+                        if (browser.incognito) "Incognito" else if (prefs.adBlock) "Shields up" else "Shields off",
+                        style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 12.dp)
+                    )
+                    Text(
+                        "Files and videos a page loads show up under the download button.",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
             }
-            listOf("Often visited" to frequent, "Bookmarks" to bookmarks, "Recent" to history.take(8)).forEach { (heading, pages) ->
-                if (pages.isNotEmpty()) {
-                    item { Text(heading, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 12.dp)) }
-                    items(pages) { page ->
-                        Text(page.title.ifBlank { page.url }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().clickable { browser.go(page.url) }.padding(vertical = 12.dp))
+            items(tiles.chunked(4)) { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    row.forEach { page ->
+                        val name = page.title.ifBlank { shownAddress(page.url) }
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { browser.go(page.url) }.padding(vertical = 8.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(shownAddress(page.url).removePrefix("www.").take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
+                            }
+                            Text(name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
                     }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+            if (recent.isNotEmpty()) {
+                item {
+                    Text("Recent", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column {
+                            recent.forEach { page ->
+                                Column(Modifier.fillMaxWidth().clickable { browser.go(page.url) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                                    Text(page.title.ifBlank { page.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(shownAddress(page.url), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(24.dp))
                 }
             }
         }

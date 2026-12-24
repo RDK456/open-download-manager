@@ -847,7 +847,8 @@ open class BrowserActivity : ComponentActivity() {
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
-                tab.url = blankless(url)
+                // The url handed in can be a frame's own file; the view knows the page's address.
+                tab.url = blankless(view.url ?: url)
                 tab.canBack = view.canGoBack()
                 tab.canForward = view.canGoForward()
             }

@@ -9,11 +9,10 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "Dead links can come back from the Internet Archive, and .metalink files fall back to the next mirror.",
-        "New guide in Settings: every feature with its steps.",
-        "Save videos your way: skip sponsors, record livestreams from the start, split by chapter, cut a clip.",
-        "Phone: swipe rows to pause or remove, Send to PC, APK details, VirusTotal check, app lock.",
-        "PC: tags, QR code for magnets, command palette (Ctrl+K), MCP server for AI tools."
+        "Paste a Spotify song, album or playlist link to save it as audio, matched from YouTube.",
+        "PC: photo galleries download as pictures; use your browser's login for private posts.",
+        "Phone: the browser has a new start page, a menu with icons and simpler settings.",
+        "Phone browser: fixed a wrong address showing on some sites."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

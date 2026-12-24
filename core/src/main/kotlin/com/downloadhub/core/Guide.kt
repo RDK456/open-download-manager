@@ -40,13 +40,17 @@ object Guide {
             phone = listOf(
                 "Paste a video link and pick the quality, or choose audio only.",
                 "Advanced settings: cut sponsor segments, record livestreams from the start, split by chapter, save as MP4.",
-                "To save only a part, end the link with #t=1:00,2:30."
+                "To save only a part, end the link with #t=1:00,2:30.",
+                "Spotify song, album or playlist links are saved as audio, matched from YouTube."
             ),
             pc = listOf(
                 "Paste a video link and pick the quality or audio format.",
                 "Settings: cut sponsor segments, record livestreams from the start, split by chapter, save as MP4.",
                 "To save only a part, end the link with #t=1:00,2:30.",
-                "Extra yt-dlp options can be added in Settings; unsafe ones are refused."
+                "Extra yt-dlp options can be added in Settings; unsafe ones are refused.",
+                "Spotify song, album or playlist links are saved as audio, matched from YouTube.",
+                "Photo galleries (DeviantArt, Flickr, Pixiv, Instagram and more) download as pictures.",
+                "For posts that need a login, name your browser or a cookies.txt file in Settings."
             ),
             image = "youtube"
         ),

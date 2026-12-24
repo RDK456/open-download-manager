@@ -316,7 +316,7 @@ fun YouTubePanel(
         // Download and its own Video/Audio-only, so this footer was a second
         // Download button and a second row of chips for the same one download -
         // and the ceiling chips on top of a list of exact rows contradicts them.
-        if (entries.size > 1) {
+        if (entries.isNotEmpty() && (entries.size > 1 || !single)) {
             Column(
                 Modifier
                     .fillMaxWidth()

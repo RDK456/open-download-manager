@@ -123,6 +123,12 @@ class YoutubeDownloader(
      * The shared parser reads both, so this never branches on link shape.
      */
     suspend fun fetchPlaylist(url: String): AppPlaylistFetch = withContext(Dispatchers.IO) {
+        if (com.downloadhub.core.Spotify.isSpotify(url)) {
+            val listing = com.downloadhub.core.Spotify.read(url)
+                ?: return@withContext AppPlaylistFetch("", emptyList(), false, com.downloadhub.core.Spotify.UNREADABLE)
+            // Never "single": there are no qualities to choose from, only a row to tick.
+            return@withContext AppPlaylistFetch(listing.name, listing.entries(), false, null)
+        }
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
@@ -254,6 +260,7 @@ class YoutubeDownloader(
         updateYtDlpIfNeeded()
         ensureInitialized()
         try {
+            if (com.downloadhub.core.Spotify.isSpotify(item.url)) return@withContext fetchSong(item, serviceScope)
             retryingReset(item.url) { fetch(item, serviceScope) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -293,11 +300,26 @@ class YoutubeDownloader(
         }
     }
 
+    /** A Spotify song, found on YouTube and kept as audio under its own name. */
+    private suspend fun fetchSong(item: DownloadEntity, serviceScope: CoroutineScope) {
+        val listing = com.downloadhub.core.Spotify.read(item.url) ?: throw IllegalStateException(com.downloadhub.core.Spotify.UNREADABLE)
+        check(listing.single) { "That is a whole album or playlist. Paste it in Add and tick the songs." }
+        val track = listing.tracks.single()
+        val found = com.downloadhub.core.Spotify.best(track, fetchPlaylist(com.downloadhub.core.Spotify.query(track)).entries)
+            ?: throw IllegalStateException("No matching song found on YouTube.")
+        val song = item.copy(
+            url = found.url, fileName = track.name, category = DownloadCategory.AUDIO,
+            quality = MediaQuality.AUDIO.value, streamFormatId = null, streamAudioFormatId = null
+        )
+        retryingReset(song.url) { fetch(song, serviceScope, name = track.name) }
+    }
+
     private suspend fun fetch(
         item: DownloadEntity,
         serviceScope: CoroutineScope,
         viaHelper: Boolean = false,
-        sponsor: Boolean = true
+        sponsor: Boolean = true,
+        name: String? = null
     ): Unit = coroutineScope {
         val proxy = proxyArg(item.url)
         val info = YoutubeDL.getInstance().getInfo(
@@ -312,7 +334,7 @@ class YoutubeDownloader(
         val direct = Regex("""\.(m3u8|mpd|mp4|webm|mkv|mov|m4v)$""", RegexOption.IGNORE_CASE).containsMatchIn(item.url.substringBefore('?'))
         val generic = direct || info.extractorKey.equals("Generic", ignoreCase = true) ||
             (info.id != null && info.title == info.id)
-        val given = item.fileName.takeIf { generic && it.isNotBlank() && it != "youtube-video" }
+        val given = name ?: item.fileName.takeIf { generic && it.isNotBlank() && it != "youtube-video" }
         val title = given ?: info.title?.takeIf { it.isNotBlank() } ?: "youtube-video"
         val videoId = info.id?.takeIf { it.isNotBlank() && given == null && !generic }
         val baseName = if (videoId == null) title else "$title [$videoId]"
@@ -404,7 +426,7 @@ class YoutubeDownloader(
             throw CancellationException("YouTube download paused", interrupted)
         } catch (failure: YoutubeDLException) {
             if (sponsorArgs.isEmpty() || !com.downloadhub.core.SponsorBlock.failed(failure.message)) throw failure
-            return@coroutineScope fetch(item, serviceScope, viaHelper, sponsor = false)
+            return@coroutineScope fetch(item, serviceScope, viaHelper, sponsor = false, name = name)
         }
 
         ensureActive()
@@ -421,7 +443,8 @@ class YoutubeDownloader(
             ?: throw YoutubeDLException("The YouTube download did not produce a file")
         val size = completedFile.length()
         // A helper's address names the file with a hash; the row's own name is better.
-        val finalName = if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, completedFile.name) else completedFile.name
+        val finalName = name?.let { "$it.${completedFile.extension}" }
+            ?: if (viaHelper) com.downloadhub.core.MediaHelpers.nameFor(item.fileName, completedFile.name) else completedFile.name
         val published = storage.publishFile(
             source = completedFile,
             preferredName = finalName,

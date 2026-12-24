@@ -66,6 +66,8 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 
 ### Video, audio and torrents
 - **YouTube** videos, playlists and channels, and about a thousand other sites; pick the quality or save audio (M4A, MP3, Opus, WAV).
+- **Spotify links**: song, album or playlist, saved as audio matched from YouTube.
+- **Photo galleries** (PC): DeviantArt, Flickr, Pixiv, Instagram and more, with your browser's login or a cookies.txt file when needed.
 - **SponsorBlock**: cut sponsor segments out of videos.
 - **Livestreams from the start**, **split by chapter**, **save as MP4**, and **clip cut** with `#t=start,end`.
 - **Stream grabber** for HLS and DASH (DRM-protected streams are refused).
@@ -81,6 +83,7 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 - **Command line and JSON-RPC** (PC), described below.
 
 ### Built-in browser
+- A clean, Brave-style menu, start page and settings.
 - A list of the files and streams on the page, with a quality choice for video; blocks ads and pop-ups; tabs, private tabs, bookmarks, history, find in page.
 - **Save a page for offline reading** (phone): one file in Downloads/ODM/Pages.
 

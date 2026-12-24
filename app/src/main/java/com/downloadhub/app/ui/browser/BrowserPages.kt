@@ -40,6 +40,43 @@ import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.EllipsisVertical
 import com.composables.icons.lucide.Lucide
 import com.downloadhub.core.BrowserRules
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import com.composables.icons.lucide.AppWindow
+import com.composables.icons.lucide.Ban
+import com.composables.icons.lucide.Bookmark
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Cookie
+import com.composables.icons.lucide.Eraser
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.Film
+import com.composables.icons.lucide.ListFilter
+import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Lightbulb
+import com.composables.icons.lucide.ListChecks
+import com.composables.icons.lucide.Lock
+import com.composables.icons.lucide.Megaphone
+import com.composables.icons.lucide.Monitor
+import com.composables.icons.lucide.Moon
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Shield
+import com.composables.icons.lucide.Star
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.Type
+import kotlin.math.roundToInt
 
 @Composable
 private fun Screen(title: String, back: () -> Unit, content: @Composable () -> Unit) {
@@ -49,7 +86,8 @@ private fun Screen(title: String, back: () -> Unit, content: @Composable () -> U
                 IconButton(onClick = back) { Icon(Lucide.ArrowLeft, contentDescription = "Back") }
                 Text(title, style = MaterialTheme.typography.titleLarge)
             }
-            content()
+            val shown = remember { MutableTransitionState(false).apply { targetState = true } }
+            AnimatedVisibility(shown, enter = fadeIn() + slideInVertically { it / 24 }) { Column { content() } }
         }
     }
 }
@@ -153,34 +191,55 @@ internal fun PagesScreen(browser: BrowserActivity, key: String, back: () -> Unit
     }
 }
 
+/** A titled card holding related rows. */
 @Composable
-private fun Toggle(title: String, subtitle: String, checked: Boolean, change: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall)
-        }
-        Switch(checked = checked, onCheckedChange = change)
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Text(
+        title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 8.dp)
+    )
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 4.dp), content = content)
     }
 }
 
 @Composable
-private fun Choice(options: List<Pair<String, String>>, selected: String, pick: (String) -> Unit) {
+private fun RowShell(icon: ImageVector, title: String, subtitle: String?, modifier: Modifier, end: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        end()
+    }
+}
+
+/** The whole row flips the switch, not just the switch. */
+@Composable
+private fun Toggle(icon: ImageVector, title: String, subtitle: String, checked: Boolean, change: (Boolean) -> Unit) =
+    RowShell(icon, title, subtitle, Modifier.toggleable(checked, role = Role.Switch, onValueChange = change)) {
+        Switch(checked = checked, onCheckedChange = null)
+    }
+
+@Composable
+private fun Link(icon: ImageVector, title: String, subtitle: String? = null, click: () -> Unit) =
+    RowShell(icon, title, subtitle, Modifier.clickable(onClick = click)) {
+        Icon(Lucide.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+    }
+
+@Composable
+private fun Choice(icon: ImageVector, title: String, options: List<Pair<String, String>>, selected: String, pick: (String) -> Unit) {
+    RowShell(icon, title, null, Modifier) {}
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 54.dp, end = 16.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         options.forEach { (value, label) ->
-            FilterChip(selected = value == selected, onClick = { pick(value) }, label = { Text(label) })
+            FilterChip(selected = value == selected, onClick = { pick(value) }, label = { Text(label) }, shape = RoundedCornerShape(50))
         }
     }
 }
-
-@Composable
-private fun Heading(text: String) = Text(
-    text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-    modifier = Modifier.padding(top = 20.dp, bottom = 4.dp)
-)
 
 @Composable
 internal fun BrowserSettingsScreen(browser: BrowserActivity, back: () -> Unit) {
@@ -191,74 +250,77 @@ internal fun BrowserSettingsScreen(browser: BrowserActivity, back: () -> Unit) {
     var changed by remember { mutableStateOf(0) }
     var lists by remember { mutableStateOf(p.blocklistUrls) }
 
+    var advanced by remember { mutableStateOf(false) }
+
     Screen("Browser settings", back) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Heading("Search engine")
-            Choice(BrowserRules.SEARCH_ENGINES.keys.take(2).map { it to it }, p.searchEngine) { set(p.copy(searchEngine = it)) }
-            Choice(BrowserRules.SEARCH_ENGINES.keys.drop(2).map { it to it }, p.searchEngine) { set(p.copy(searchEngine = it)) }
-
-            Heading("Text size")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { set(p.copy(textZoom = (p.textZoom - 10).coerceAtLeast(50))) }) { Text("Smaller") }
-                Text("${p.textZoom}%")
-                TextButton(onClick = { set(p.copy(textZoom = (p.textZoom + 10).coerceAtMost(200))) }) { Text("Larger") }
-                TextButton(onClick = { set(p.copy(textZoom = 100)) }) { Text("Reset") }
-            }
-
-            Heading("Pages")
-            Toggle("Dark pages", "Darken pages that only have a light look, in dark mode (Android 13+)", p.darkPages) { set(p.copy(darkPages = it)) }
-            Toggle("Desktop site by default", "Ask sites for their desktop version", p.desktopSite) { set(p.copy(desktopSite = it)) }
-            Toggle("Try https first", "Opens the secure version of a site when there is one", p.httpsFirst) { set(p.copy(httpsFirst = it)) }
-
-            Heading("Start page")
-            Toggle("Often visited sites", "From your history", p.showFrequent) { set(p.copy(showFrequent = it)) }
-            Toggle("Bookmarks", "Your saved pages", p.showBookmarks) { set(p.copy(showBookmarks = it)) }
-
-            Heading("Privacy")
-            Toggle("Always browse incognito", "The browser opens in the incognito window", p.alwaysIncognito) { set(p.copy(alwaysIncognito = it)) }
-            Toggle("Save history", "Pages you visit", p.saveHistory) { set(p.copy(saveHistory = it)) }
-            Toggle("Suggest from history", "Matches while you type", p.suggestFromHistory) { set(p.copy(suggestFromHistory = it)) }
-            Toggle("Clear history on close", "Each time the browser closes", p.clearHistoryOnClose) { set(p.copy(clearHistoryOnClose = it)) }
-            Toggle("Block cookies from other sites", "Stops them following you across pages", p.blockThirdPartyCookies) { set(p.copy(blockThirdPartyCookies = it)) }
-            var confirm by remember { mutableStateOf(false) }
-            TextButton(onClick = {
-                if (confirm) {
-                    browser.wipeWebData()
-                    browser.tab?.web?.clearCache(true)
-                    browser.store.clearHistory()
-                    browser.toast("Browsing data cleared")
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 32.dp)) {
+            Section("Shields") {
+                Toggle(Lucide.Shield, "Block ads and trackers", "On the pages you open", p.adBlock) { set(p.copy(adBlock = it)) }
+                Toggle(Lucide.Cookie, "Block cross-site cookies", "Stops them following you across pages", p.blockThirdPartyCookies) { set(p.copy(blockThirdPartyCookies = it)) }
+                Toggle(Lucide.Lock, "Upgrade to https", "Opens the secure version of a site when there is one", p.httpsFirst) { set(p.copy(httpsFirst = it)) }
+                Choice(Lucide.AppWindow, "Pop-ups and redirects", listOf("ask" to "Ask", "block" to "Block", "allow" to "Allow"), p.popupPolicy) { set(p.copy(popupPolicy = it)) }
+                Link(Lucide.ListChecks, "Exceptions and block lists", if (advanced) "Tap to hide" else "Allowed sites, blocked pop-ups, lists") { advanced = !advanced }
+                if (advanced) {
+                    Link(Lucide.Megaphone, "Sites allowed to show ads") { sites = BrowserStore.AD_SITES to "Sites allowed to show ads" }
+                    Link(Lucide.Check, "Sites allowed to open pop-ups") { sites = BrowserStore.POPUP_ALLOW to "Sites allowed to open pop-ups" }
+                    Link(Lucide.Ban, "Sites always blocked") { sites = BrowserStore.POPUP_BLOCK to "Sites always blocked" }
+                    Link(Lucide.History, "Blocked pop-ups") { log = true }
+                    OutlinedTextField(
+                        value = lists,
+                        onValueChange = { lists = it; set(p.copy(blocklistUrls = it)) },
+                        label = { Text("Block list addresses, one per line (https)") },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                    key(changed) {
+                        val at = browser.store.blocklistUpdatedAt
+                        Link(
+                            Lucide.RefreshCw, "Update block lists now",
+                            if (at == 0L) "Using the short built-in list." else "Updated ${DateUtils.getRelativeTimeSpanString(at)}"
+                        ) { browser.updateBlockList { changed++ } }
+                    }
                 }
-                confirm = !confirm
-            }) { Text(if (confirm) "Tap again to clear history, cookies and cache" else "Clear browsing data") }
-
-            Heading("Ads")
-            Toggle("Ad blocking", "Blocks ads and trackers on the pages you open", p.adBlock) { set(p.copy(adBlock = it)) }
-            TextButton(onClick = { sites = BrowserStore.AD_SITES to "Sites allowed to show ads" }) { Text("Sites allowed to show ads") }
-            OutlinedTextField(
-                value = lists,
-                onValueChange = { lists = it; set(p.copy(blocklistUrls = it)) },
-                label = { Text("Block list addresses, one per line (https)") },
-                modifier = Modifier.fillMaxWidth()
-            )
-            key(changed) {
-                val at = browser.store.blocklistUpdatedAt
-                Text(
-                    if (at == 0L) "Using the short built-in list." else "Updated ${DateUtils.getRelativeTimeSpanString(at)}",
-                    style = MaterialTheme.typography.bodySmall
-                )
             }
-            TextButton(onClick = { browser.updateBlockList { changed++ } }) { Text("Update now") }
 
-            Heading("Pop-ups and redirects")
-            Choice(listOf("ask" to "Ask", "block" to "Block", "allow" to "Allow"), p.popupPolicy) { set(p.copy(popupPolicy = it)) }
-            TextButton(onClick = { sites = BrowserStore.POPUP_ALLOW to "Sites allowed to open pop-ups" }) { Text("Allowed sites") }
-            TextButton(onClick = { sites = BrowserStore.POPUP_BLOCK to "Sites always blocked" }) { Text("Blocked sites") }
-            TextButton(onClick = { log = true }) { Text("Blocked pop-ups") }
+            Section("Search and start page") {
+                Choice(Lucide.Search, "Search engine", BrowserRules.SEARCH_ENGINES.keys.map { it to it }, p.searchEngine) { set(p.copy(searchEngine = it)) }
+                Toggle(Lucide.Star, "Often visited sites", "Tiles from your history", p.showFrequent) { set(p.copy(showFrequent = it)) }
+                Toggle(Lucide.Bookmark, "Bookmarks", "Your saved pages as tiles", p.showBookmarks) { set(p.copy(showBookmarks = it)) }
+                Toggle(Lucide.Lightbulb, "Suggestions", "Matches from history while you type", p.suggestFromHistory) { set(p.copy(suggestFromHistory = it)) }
+            }
 
-            Heading("Downloads and media")
-            Toggle("Hide small files", "Video and audio under 1 MB, pictures under 50 KB", p.hideSmallFiles) { set(p.copy(hideSmallFiles = it)) }
-            Text("Video quality for streams")
-            Choice(listOf("best" to "Best", "1080" to "1080p", "720" to "720p", "ask" to "Ask"), p.streamQuality) { set(p.copy(streamQuality = it)) }
+            Section("Appearance") {
+                RowShell(Lucide.Type, "Text size", "${p.textZoom}%", Modifier) {
+                    TextButton(onClick = { set(p.copy(textZoom = 100)) }, enabled = p.textZoom != 100) { Text("Reset") }
+                }
+                Slider(
+                    value = p.textZoom.toFloat(), valueRange = 50f..200f, steps = 14,
+                    onValueChange = { set(p.copy(textZoom = (it / 10).roundToInt() * 10)) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                Toggle(Lucide.Moon, "Dark pages", "Darken light-only pages in dark mode (Android 13+)", p.darkPages) { set(p.copy(darkPages = it)) }
+                Toggle(Lucide.Monitor, "Desktop site", "Ask sites for their desktop version", p.desktopSite) { set(p.copy(desktopSite = it)) }
+            }
+
+            Section("Privacy") {
+                Toggle(Lucide.EyeOff, "Always incognito", "The browser opens in the incognito window", p.alwaysIncognito) { set(p.copy(alwaysIncognito = it)) }
+                Toggle(Lucide.History, "Save history", "Pages you visit", p.saveHistory) { set(p.copy(saveHistory = it)) }
+                Toggle(Lucide.Eraser, "Clear history on close", "Each time the browser closes", p.clearHistoryOnClose) { set(p.copy(clearHistoryOnClose = it)) }
+                var confirm by remember { mutableStateOf(false) }
+                Link(Lucide.Trash2, "Clear browsing data", if (confirm) "Tap again to clear history, cookies and cache" else "History, cookies and cache") {
+                    if (confirm) {
+                        browser.wipeWebData()
+                        browser.tab?.web?.clearCache(true)
+                        browser.store.clearHistory()
+                        browser.toast("Browsing data cleared")
+                    }
+                    confirm = !confirm
+                }
+            }
+
+            Section("Downloads and media") {
+                Toggle(Lucide.ListFilter, "Hide small files", "Video and audio under 1 MB, pictures under 50 KB", p.hideSmallFiles) { set(p.copy(hideSmallFiles = it)) }
+                Choice(Lucide.Film, "Video quality for streams", listOf("best" to "Best", "1080" to "1080p", "720" to "720p", "ask" to "Ask"), p.streamQuality) { set(p.copy(streamQuality = it)) }
+            }
         }
     }
 

@@ -49,6 +49,15 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         }
     }
 
+    val galleryDl: File get() = File(installDir, "gallery-dl.exe")
+
+    /** gallery-dl reads picture galleries; fetched from its makers the first time one is asked for. */
+    @Synchronized
+    fun ensureGalleryDl(): Boolean {
+        if (galleryDl.length() > 0) return true
+        return runCatching { installDir.mkdirs(); download(GALLERY_DL_URL, galleryDl) }.isSuccess
+    }
+
     /**
      * Copies the bundled yt-dlp out of the application into a writable location.
      *
@@ -354,6 +363,9 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         const val FFMPEG_URL =
             "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 
+        const val GALLERY_DL_URL =
+            "https://github.com/gdl-org/builds/releases/latest/download/gallery-dl_windows.exe"
+
         /** Silence plus zero growth for this long means a wedged transfer. */
         const val STALL_MILLIS = 10L * 60L * 1000L
 
@@ -395,7 +407,9 @@ data class YtDlpRequest(
     val videoFormatId: String? = null,
     val audioFormatId: String? = null,
     /** What the page sent (Referer, Cookie): many hosts refuse a stream without them. */
-    val headers: Map<String, String> = emptyMap()
+    val headers: Map<String, String> = emptyMap(),
+    /** More yt-dlp options, such as the tags of a Spotify song. */
+    val extra: List<String> = emptyList()
 )
 
 /** Result of a yt-dlp run. */
@@ -417,15 +431,18 @@ class YtDlpEngine(
     private val sponsorBlock: () -> Boolean = { false },
     private val liveFromStart: () -> Boolean = { false },
     private val mediaArgs: (String, String) -> List<String> = { _, _ -> emptyList() },
-    private val proxy: () -> String? = { null }
+    private val proxy: () -> String? = { null },
+    private val cookies: () -> List<String> = { emptyList() }
 ) {
 
     /** Every yt-dlp run goes through the proxy chosen in Settings; ffmpeg runs are left alone. */
-    private fun withProxy(command: List<String>): List<String> {
+    private fun withProxy(command: List<String>, signIn: Boolean = true): List<String> {
         val url = command.lastOrNull { it.startsWith("http") }
         val chosen = if (url == null) proxy() else ResetBypass.ytDlpArg(url, proxy())
-        if (chosen == null || command.firstOrNull() != tools.ytDlp.absolutePath) return command
-        return listOf(command.first(), "--proxy", chosen) + command.drop(1)
+        if (command.firstOrNull() != tools.ytDlp.absolutePath) return command
+        val extra = (if (chosen == null) emptyList() else listOf("--proxy", chosen)) +
+            (if (url == null || !signIn) emptyList() else cookies())
+        return listOf(command.first()) + extra + command.drop(1)
     }
 
 
@@ -549,6 +566,7 @@ class YtDlpEngine(
         val cut = sponsorArgs(request.url)
         args += com.downloadhub.core.LiveFromStart.args(liveFromStart(), request.url) + mediaArgs(request.url, targetDir.absolutePath)
         args += headerArgs(request.headers)
+        args += request.extra
         args.add(request.url)
 
         // One runner for every download: it consumes output on its own thread while
@@ -776,11 +794,12 @@ class YtDlpEngine(
 
     private fun runStreaming(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
         val result = streamOnce(args, targetDir, onProgress)
+        if (!result.success && com.downloadhub.core.Gallery.signInUnreadable(result.message)) return streamOnce(args, targetDir, onProgress, signIn = false)
         return if (!result.success && resetBy(args, result.message)) streamOnce(args, targetDir, onProgress) else result
     }
 
-    private fun streamOnce(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit): YtDlpResult {
-        val process = ProcessBuilder(withProxy(args)).redirectErrorStream(true).start()
+    private fun streamOnce(args: List<String>, targetDir: File, onProgress: (Int, String) -> Unit, signIn: Boolean = true): YtDlpResult {
+        val process = ProcessBuilder(withProxy(args, signIn)).redirectErrorStream(true).start()
         val progressRegex = Regex("\\[download\\]\\s+([0-9.]+)%")
         val tail = StringBuilder()
         val lastActivity = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
@@ -837,6 +856,36 @@ class YtDlpEngine(
         }
     }
 
+    /** Every picture and clip behind a link, saved flat into [targetDir]. */
+    fun gallery(url: String, targetDir: File): YtDlpResult {
+        if (!tools.ensureGalleryDl()) return YtDlpResult(false, "gallery-dl could not be downloaded. Retry once you are online.")
+        targetDir.mkdirs()
+        val command = mutableListOf(tools.galleryDl.absolutePath, "-D", targetDir.absolutePath, "--range", "1-500")
+        if (tools.ffmpegReady) command += listOf("-o", "extractor.ytdl.module=yt_dlp")
+        ResetBypass.ytDlpArg(url, proxy())?.let { command += listOf("--proxy", it) }
+        val signIn = cookies()
+        // shortcut: 500 files at most and an hour; a whole large profile needs paging.
+        var (code, output) = run(command + signIn + listOf("--", url), timeoutMinutes = 60)
+        if (signIn.isNotEmpty() && com.downloadhub.core.Gallery.signInUnreadable(output)) {
+            run(command + listOf("--", url), timeoutMinutes = 60).let { code = it.first; output = it.second }
+        }
+        val files = targetDir.walkTopDown().filter { it.isFile && !it.name.endsWith(".part") }.toList()
+        if (files.isNotEmpty()) return YtDlpResult(true, "ok", files)
+        val reason = output.lineSequence().lastOrNull { "[error]" in it }?.substringAfter("[error]")?.trim()
+        return YtDlpResult(false, when {
+            reason == null -> if (code == 0) "No pictures found at this link" else "gallery-dl could not read that link"
+            "401" in reason || "403" in reason || "login" in reason.lowercase() ->
+                "This site shows these only to signed-in people. Choose your browser under Settings, \"Use the sign-in from this browser\"."
+            "404" in reason -> "Nothing is at this link. It may have been deleted."
+            "Unsupported URL" in reason -> "No pictures can be read from this link."
+            else -> reason
+        })
+    }
+
+    /** The YouTube upload of this song, or null. */
+    fun findSong(track: com.downloadhub.core.Spotify.Track): com.downloadhub.core.YouTubeEntry? =
+        com.downloadhub.core.Spotify.best(track, fetchPlaylist(com.downloadhub.core.Spotify.query(track)).entries)
+
     /** What [fetchPlaylist] found: entries, or why there are none. */
     data class PlaylistFetch(
         val title: String,
@@ -858,6 +907,16 @@ class YtDlpEngine(
     fun fetchPlaylist(url: String): PlaylistFetch {
         if (!tools.available) {
             return PlaylistFetch("", emptyList(), false, "yt-dlp is not installed")
+        }
+        if (com.downloadhub.core.Spotify.isSpotify(url)) {
+            val listing = com.downloadhub.core.Spotify.read(url)
+                ?: return PlaylistFetch("", emptyList(), false, com.downloadhub.core.Spotify.UNREADABLE)
+            // Never "single": there are no qualities to choose from, only a row to tick.
+            return PlaylistFetch(listing.name, listing.entries(), false, null)
+        }
+        // Picture pages have nothing for yt-dlp to list. A signed-in mixed site shows them all too.
+        if (com.downloadhub.core.Gallery.first(url) || (com.downloadhub.core.Gallery.reads(url) && cookies().isNotEmpty())) {
+            return PlaylistFetch("Pictures", listOf(com.downloadhub.core.Gallery.entry(url)), false, null)
         }
         val result = run(
             listOf(
@@ -1006,12 +1065,13 @@ class YtDlpEngine(
      */
     internal fun run(command: List<String>, timeoutMinutes: Long): Pair<Int, String> {
         val result = runOnce(command, timeoutMinutes)
+        if (result.first != 0 && com.downloadhub.core.Gallery.signInUnreadable(result.second)) return runOnce(command, timeoutMinutes, signIn = false)
         return if (result.first != 0 && resetBy(command, result.second)) runOnce(command, timeoutMinutes) else result
     }
 
-    private fun runOnce(command: List<String>, timeoutMinutes: Long): Pair<Int, String> {
+    private fun runOnce(command: List<String>, timeoutMinutes: Long, signIn: Boolean = true): Pair<Int, String> {
         return runCatching {
-            val process = ProcessBuilder(withProxy(command)).redirectErrorStream(true).start()
+            val process = ProcessBuilder(withProxy(command, signIn)).redirectErrorStream(true).start()
             val output = StringBuilder()
             val reader = Thread({
                 runCatching {

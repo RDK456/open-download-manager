@@ -17,6 +17,8 @@ object LinkParser {
         return when {
             normalized.startsWith("magnet:") -> DownloadSource.TORRENT
             isYouTube(normalized) -> DownloadSource.YOUTUBE
+            // Pages too: a Spotify song is fetched from YouTube, a picture page by gallery-dl.
+            Spotify.isSpotify(link) || Gallery.first(link) -> DownloadSource.YOUTUBE
             // Instagram, TikTok, Reddit, X...: a page with a video, read by yt-dlp.
             VideoSites.isVideoSite(normalized) -> DownloadSource.YOUTUBE
             // A stream playlist is not a file; yt-dlp fetches and merges its segments.

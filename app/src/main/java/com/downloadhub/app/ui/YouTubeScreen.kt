@@ -450,7 +450,7 @@ fun YouTubeScreen(
         // second Download button and a second row of chips for the same one
         // download - and the ceiling chips on top of a list of exact rows
         // contradict them.
-        if (entries.size > 1) {
+        if (entries.isNotEmpty() && (entries.size > 1 || !single)) {
             // The action first, then what it acts on, matching the desktop panel.
             Button(
                 onClick = {

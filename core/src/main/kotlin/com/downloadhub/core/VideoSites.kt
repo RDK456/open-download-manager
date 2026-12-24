@@ -85,6 +85,8 @@ object VideoSites {
     fun explain(reason: String): String {
         val r = reason.lowercase(Locale.US)
         return when {
+            Gallery.signInUnreadable(r) ->
+                "Could not read the browser's sign-in. Close that browser, or pick Firefox or a cookies.txt file in Settings."
             "unsupported url" in r ->
                 "This site isn't one the downloader can read. Open it in the browser to find the video."
             // Before the login check: "No video could be found in this tweet" is a text post, not a locked one.

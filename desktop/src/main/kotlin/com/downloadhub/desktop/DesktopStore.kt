@@ -258,6 +258,9 @@ data class DesktopSettings(
     val splitChapters: Boolean = false,
     val videosAsMp4: Boolean = false,
     val ytdlpExtra: String = "",
+    /** Browser whose sign-in yt-dlp and gallery-dl borrow ("firefox"...), or a cookies.txt. Empty: none. */
+    val cookiesBrowser: String = "",
+    val cookiesFile: String = "",
     /** Name of the network adapter torrents are tied to, such as a VPN's. Blank means any. */
     val torrentInterface: String = "",
     val publicTrackers: Boolean = false,

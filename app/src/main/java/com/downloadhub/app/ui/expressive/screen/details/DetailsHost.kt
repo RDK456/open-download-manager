@@ -59,6 +59,7 @@ fun DetailsHost(
             onFilesWanted = { indices, wanted -> viewModel.setTorrentFilesWanted(item.id, indices, wanted) },
             onForceRecheck = { viewModel.forceRecheck(item) },
             onForceReannounce = { viewModel.forceReannounce(item) },
+            onAddTrackers = { viewModel.addTrackers(item, it) },
             queues = queues,
             onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
             onSaveRequest = { viewModel.setItemRequest(item.id, it) }
@@ -87,6 +88,7 @@ fun DetailsHost(
                 onFilesWanted = { indices, wanted -> viewModel.setTorrentFilesWanted(item.id, indices, wanted) },
                 onForceRecheck = { viewModel.forceRecheck(item) },
                 onForceReannounce = { viewModel.forceReannounce(item) },
+                onAddTrackers = { viewModel.addTrackers(item, it) },
                 queues = queues,
                 onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
                 onSaveRequest = { viewModel.setItemRequest(item.id, it) },

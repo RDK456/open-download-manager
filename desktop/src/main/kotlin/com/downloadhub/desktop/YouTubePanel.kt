@@ -149,7 +149,11 @@ fun YouTubePanel(
         ) {
             OutlinedTextField(
                 value = link,
-                onValueChange = { link = it },
+                onValueChange = {
+                    val pasted = com.downloadhub.core.looksPasted(link, it)
+                    link = it
+                    if (pasted) run()
+                },
                 label = { Text("Video or page link", fontSize = 12.sp) },
                 placeholder = {
                     Text(

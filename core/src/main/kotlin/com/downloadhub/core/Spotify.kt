@@ -16,7 +16,8 @@ object Spotify {
     data class Listing(val name: String, val tracks: List<Track>, val single: Boolean) {
         /** A row per song, each to be found on YouTube when its turn comes. */
         fun entries(): List<YouTubeEntry> =
-            tracks.map { YouTubeEntry(it.id, "${it.artists} - ${it.title}", it.seconds, it.artists, link = it.url) }
+            // A playlist may hold a song twice; the list keys rows by id and would crash.
+            tracks.distinctBy { it.id }.map { YouTubeEntry(it.id, "${it.artists} - ${it.title}", it.seconds, it.artists, link = it.url) }
     }
 
     const val UNREADABLE = "Spotify did not list that. Only public songs, albums and playlists work."

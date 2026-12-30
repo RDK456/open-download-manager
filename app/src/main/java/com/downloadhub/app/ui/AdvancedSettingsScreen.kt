@@ -27,6 +27,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -278,10 +280,7 @@ fun AdvancedSettingsScreen(
             OutlinedTextField(indexers, { indexers = it }, label = { Text("Indexers") }, minLines = 2, modifier = Modifier.fillMaxWidth())
         }
 
-        Button(
-            onClick = {
-                onSave(
-                    draft.copy(
+        fun edited() = draft.copy(
                         indexers = indexers.trim(),
                         siteConnections = siteConnections.trim(),
                         mobileLimitMb = mobileLimit.toIntOrNull() ?: 0,
@@ -297,11 +296,11 @@ fun AdvancedSettingsScreen(
                         altStop = QueueRules.parseTime(altStop) ?: draft.altStop,
                         torrentPort = port.toIntOrNull() ?: 0,
                         maxConnections = maxConnections.toIntOrNull() ?: 0
-                    )
-                )
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Save") }
+        )
+        // Leaving the screen saves too: a switch flipped far above the button must not undo itself.
+        val latest by rememberUpdatedState({ edited().let { if (it != settings) onSave(it) } })
+        DisposableEffect(Unit) { onDispose { latest() } }
+        Button(onClick = { onSave(edited()) }, modifier = Modifier.fillMaxWidth()) { Text("Save") }
     }
 }
 

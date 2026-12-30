@@ -219,12 +219,12 @@ open class BrowserActivity : ComponentActivity() {
 
         setContent {
             if (incognito) {
-                DownloadHubTheme(ThemeMode.DARK) { BrowserScreen(this) }
+                DownloadHubTheme(ThemeMode.DARK) { BrowserTheme(true) { BrowserScreen(this) } }
             } else {
                 val settings = (application as DownloadHubApplication).container.settings
                 val mode by settings.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
                 val theme by settings.appTheme.collectAsStateWithLifecycle(AppTheme.SIGNAL)
-                DownloadHubTheme(mode, theme) { BrowserScreen(this) }
+                DownloadHubTheme(mode, theme) { BrowserTheme(false) { BrowserScreen(this) } }
             }
         }
     }
@@ -875,6 +875,15 @@ open class BrowserActivity : ComponentActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedIcon(view: WebView, icon: android.graphics.Bitmap) {
+                val host = BrowserRules.site(tab.pageHost)
+                if (incognito || host.isEmpty()) return
+                runCatching {
+                    val file = store.iconFile(host).apply { parentFile?.mkdirs() }
+                    file.outputStream().use { icon.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 tab.progress = newProgress
             }

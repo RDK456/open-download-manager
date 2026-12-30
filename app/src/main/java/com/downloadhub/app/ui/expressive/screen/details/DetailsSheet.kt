@@ -94,6 +94,7 @@ fun DetailsSheet(
     onFilesWanted: (List<Int>, Boolean) -> Unit,
     onForceRecheck: () -> Unit,
     onForceReannounce: () -> Unit,
+    onAddTrackers: (List<String>) -> Unit,
     queues: List<AppQueue>,
     onMoveToQueue: (String) -> Unit,
     onSaveRequest: (HttpRequestOptions) -> Unit
@@ -109,7 +110,7 @@ fun DetailsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.navigationBarsPadding(), dragHandle = { com.downloadhub.app.ui.expressive.component.SheetHandle() }) {
         DetailsBody(
             item, conditions, onPause, onResume, onRetry, onOpen, onOpenWith, onShare,
-            trackersOf, peersOf, contentOf, onFilesWanted, onForceRecheck, onForceReannounce,
+            trackersOf, peersOf, contentOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers,
             queues, onMoveToQueue, onSaveRequest, onAskDelete = { confirmDelete = true }
         )
     }
@@ -147,6 +148,7 @@ fun DetailsBody(
     onFilesWanted: (List<Int>, Boolean) -> Unit,
     onForceRecheck: () -> Unit,
     onForceReannounce: () -> Unit,
+    onAddTrackers: (List<String>) -> Unit,
     queues: List<AppQueue>,
     onMoveToQueue: (String) -> Unit,
     onSaveRequest: (HttpRequestOptions) -> Unit,
@@ -249,7 +251,7 @@ fun DetailsBody(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Play while downloading") }
             }
-            TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce)
+            TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers)
         }
         if (!finished) QueueChips(item.queueId, queues, onMoveToQueue)
         if (item.source == DownloadSource.HTTP && !finished) RequestSection(item, onSaveRequest)

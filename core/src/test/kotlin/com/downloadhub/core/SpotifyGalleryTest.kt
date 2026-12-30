@@ -17,6 +17,23 @@ class SpotifyGalleryTest {
     }
 
     @Test
+    fun aRepeatedSongIsOneRow() {
+        val song = Spotify.Track("abc1", "Song", "One", 85)
+        assertEquals(1, Spotify.Listing("A", listOf(song, song), false).entries().size)
+    }
+
+    @Test
+    fun pastedIsNotTyped() {
+        val link = "https://youtu.be/dQw4w9WgXcQ"
+        assertTrue(looksPasted("", link))
+        assertTrue(looksPasted("https://youtu.be/aaaaaaaaaaa", link))
+        assertFalse(looksPasted("https://youtu.be/dQw4w9WgXc", link))
+        assertFalse(looksPasted(link, link))
+        assertFalse(looksPasted("", "look at $link"))
+        assertFalse(looksPasted("", "just some words"))
+    }
+
+    @Test
     fun onlySpotifyItself() {
         assertEquals("https://open.spotify.com/embed/track/ab1", Spotify.embedUrl("https://open.spotify.com/intl-de/track/ab1?si=x"))
         assertFalse(Spotify.isSpotify("https://evil.example/open.spotify.com/track/ab1"))

@@ -9,10 +9,9 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "Paste a Spotify song, album or playlist link to save it as audio, matched from YouTube.",
-        "PC: photo galleries download as pictures; use your browser's login for private posts.",
-        "Phone: the browser has a new start page, a menu with icons and simpler settings.",
-        "Phone browser: fixed a wrong address showing on some sites."
+        "Phone browser: rebuilt toolbar, menu, tab switcher and new tab page.",
+        "Phone: add trackers to a torrent; \"Add public trackers\" now stays on.",
+        "A pasted video link shows its qualities straight away."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

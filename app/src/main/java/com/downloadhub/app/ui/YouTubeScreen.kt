@@ -117,6 +117,12 @@ fun YouTubeScreen(
         }
     }
 
+    // Typing only edits the box; a pasted link is fetched at once.
+    fun edit(next: String) {
+        if (com.downloadhub.core.looksPasted(link, next)) fetchedLink = next.trim()
+        link = next
+    }
+
     val trimmed = link.trim()
     // Fetch is explicit: every keystroke firing an extraction is how a
     // half-typed link reads as a broken video. The lookup below runs on the
@@ -143,7 +149,7 @@ fun YouTubeScreen(
             onFetch(fetchedLink)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failed: Exception) {
+        } catch (failed: Throwable) {
             AppPlaylistFetch(
                 "", emptyList(), false,
                 failed.message?.takeIf { it.isNotBlank() } ?: "Could not read that link."
@@ -180,14 +186,14 @@ fun YouTubeScreen(
         )
         OutlinedTextField(
             value = link,
-            onValueChange = { link = it },
+            onValueChange = { edit(it) },
             modifier = Modifier.fillMaxWidth(),
             label = { Text("Video or page link") },
             placeholder = { Text("Video, playlist, album or channel") },
             singleLine = true,
             trailingIcon = {
                 val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
-                androidx.compose.material3.IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { link = it } }) {
+                androidx.compose.material3.IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { edit(it) } }) {
                     androidx.compose.material3.Icon(Lucide.ClipboardPaste, contentDescription = "Paste link")
                 }
             },
@@ -551,7 +557,7 @@ private fun YouTubeSingleQuality(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failed: Exception) {
+        } catch (failed: Throwable) {
             error = failed.message?.takeIf { it.isNotBlank() } ?: "Could not read that video."
         }
         busy = false

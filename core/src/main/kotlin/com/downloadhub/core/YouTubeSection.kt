@@ -105,6 +105,15 @@ private fun readEntry(row: JsonValue.Obj): YouTubeEntry? {
     )
 }
 
+/** A link pasted into the box, as opposed to one being typed: fetch it without being asked. */
+fun looksPasted(before: String, after: String): Boolean {
+    val start = before.commonPrefixWith(after).length
+    val end = before.drop(start).commonSuffixWith(after.drop(start)).length
+    val text = after.trim()
+    return after.length - start - end > 8 && text.none(Char::isWhitespace) &&
+        (text.startsWith("https://") || text.startsWith("http://"))
+}
+
 /**
  * The video id in a URL, whatever shape it arrived in.
  *

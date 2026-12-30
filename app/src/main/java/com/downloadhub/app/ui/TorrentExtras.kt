@@ -61,7 +61,8 @@ internal fun TorrentExtras(
     peersOf: () -> List<PeerRow>,
     onFilesWanted: (List<Int>, Boolean) -> Unit,
     onForceRecheck: () -> Unit,
-    onForceReannounce: () -> Unit
+    onForceReannounce: () -> Unit,
+    onAddTrackers: (List<String>) -> Unit
 ) {
     var tab by remember(id) { mutableStateOf(0) }
     // The newest lambda, which reads the newest row - the loop below outlives recompositions.
@@ -115,6 +116,16 @@ internal fun TorrentExtras(
                 }
             }
         } else {
+            var extra by remember(id) { mutableStateOf("") }
+            androidx.compose.material3.OutlinedTextField(
+                value = extra, onValueChange = { extra = it },
+                label = { Text("Add trackers, one per line") },
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedButton(
+                enabled = extra.isNotBlank(),
+                onClick = { onAddTrackers(extra.lines()); extra = "" }
+            ) { Text("Add") }
             if (trackers.isEmpty()) {
                 Text(
                     "No trackers yet. A paused torrent shows its trackers once it is running.",

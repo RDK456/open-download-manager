@@ -14,6 +14,7 @@ typealias Blocked = com.downloadhub.core.Blocked
  */
 class BrowserStore(context: Context, private val readOnly: Boolean = false) {
     private val prefs = context.getSharedPreferences("browser", Context.MODE_PRIVATE)
+    private val icons = java.io.File(context.filesDir, "site-icons")
 
     fun load(): BrowserPrefs {
         val d = BrowserPrefs()
@@ -76,7 +77,10 @@ class BrowserStore(context: Context, private val readOnly: Boolean = false) {
         savePages(BOOKMARKS, listOf(Page(url, title)) + bookmarks().filter { it.url != url })
 
     /** Drops history from the last [millis]; everything when null. */
+    fun iconFile(host: String) = java.io.File(icons, host.replace(Regex("[^a-z0-9.-]"), "_"))
+
     fun clearHistory(millis: Long? = null) {
+        icons.deleteRecursively() // They name the sites visited; they come back with the next visit.
         val since = millis?.let { System.currentTimeMillis() - it } ?: 0
         savePages(HISTORY, history().filter { millis != null && it.at < since })
     }

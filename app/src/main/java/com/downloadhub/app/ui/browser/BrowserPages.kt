@@ -26,6 +26,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -107,33 +111,52 @@ internal fun PagesScreen(browser: BrowserActivity, key: String, back: () -> Unit
     }
 
     Screen(if (history) "History" else "Bookmarks", back) {
-        OutlinedTextField(
+        TextField(
             value = search,
             onValueChange = { search = it },
-            placeholder = { Text("Search") },
+            placeholder = { Text(if (history) "Search history" else "Search bookmarks") },
+            leadingIcon = { Icon(Lucide.Search, contentDescription = null, modifier = Modifier.size(20.dp)) },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+            shape = CircleShape,
+            colors = TextFieldDefaults.colors(
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
         )
         if (history && pages.isNotEmpty()) {
             TextButton(onClick = { clearing = true }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Clear history") }
         }
         val rows = pages.filter { search.isBlank() || it.url.contains(search, true) || it.title.contains(search, true) }
         if (rows.isEmpty()) {
-            Text(
-                if (search.isNotBlank()) "Nothing matches." else if (history) "No history yet." else "No bookmarks yet.",
-                Modifier.padding(16.dp)
-            )
+            Column(Modifier.fillMaxWidth().padding(top = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(
+                    if (history) Lucide.History else Lucide.Bookmark, contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp)
+                )
+                Text(
+                    if (search.isNotBlank()) "Nothing matches." else if (history) "No history yet." else "No bookmarks yet.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 12.dp)
+                )
+            }
         }
         LazyColumn(Modifier.fillMaxSize()) {
             items(rows, key = { it.url }) { page ->
                 var menu by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).clickable { back(); browser.go(page.url) }.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                        Text(page.title.ifBlank { page.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            if (history && page.at > 0) "${DateUtils.getRelativeTimeSpanString(page.at)} · ${page.url}" else page.url,
-                            style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                    Row(
+                        Modifier.weight(1f).clickable { back(); browser.go(page.url) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SiteIcon(browser, page.url, 28.dp)
+                        Column(Modifier.padding(start = 16.dp)) {
+                            Text(page.title.ifBlank { page.url }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                if (history && page.at > 0) "${DateUtils.getRelativeTimeSpanString(page.at)} · ${page.url}" else page.url,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     IconButton(onClick = { menu = true }) { Icon(Lucide.EllipsisVertical, contentDescription = "More") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {

@@ -1131,6 +1131,14 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
     fun forceReannounce(item: com.downloadhub.app.data.local.DownloadEntity): Boolean =
         runCatching { app.container.torrentEngine.forceReannounce(item.toCoreItem()) }.getOrDefault(false)
 
+    fun addTrackers(item: com.downloadhub.app.data.local.DownloadEntity, urls: List<String>) {
+        val added = runCatching { app.container.torrentEngine.addTrackers(item.toCoreItem(), urls) }.getOrDefault(false)
+        if (added) forceReannounce(item)
+        viewModelScope.launch {
+            _events.emit(DownloadEvent.Message(if (added) "Trackers added" else "Start the torrent first, then add trackers"))
+        }
+    }
+
     // --- categories, proxy, speed and BitTorrent settings, IP filter ----------------
 
     val advanced: StateFlow<com.downloadhub.app.data.AdvancedSettings> = settings.advanced

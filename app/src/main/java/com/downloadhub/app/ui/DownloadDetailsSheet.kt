@@ -69,6 +69,7 @@ fun DownloadDetailsSheet(
     onFilesWanted: (List<Int>, Boolean) -> Unit = { _, _ -> },
     onForceRecheck: () -> Unit = {},
     onForceReannounce: () -> Unit = {},
+    onAddTrackers: (List<String>) -> Unit = {},
     // Which queue it is in, and what an ordinary link sends with its requests.
     queues: List<com.downloadhub.app.data.AppQueue> = emptyList(),
     onMoveToQueue: (String) -> Unit = {},
@@ -131,7 +132,7 @@ fun DownloadDetailsSheet(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Play while downloading") }
                 }
-                TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce)
+                TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers)
             }
             if (item.status != DownloadStatus.COMPLETED) {
                 QueueChips(item.queueId, queues, onMoveToQueue)

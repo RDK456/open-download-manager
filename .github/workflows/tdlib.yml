@@ -1,0 +1,73 @@
+# Builds TDLib (Telegram's official library) from its own source, for both apps.
+# Run by hand when the pinned commit changes; the apps use the two artifacts.
+name: TDLib
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TDLIB_COMMIT: 61f2c63ee8aa0020f00d1d937b3eefb47a466767 # 1.8.73
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Get TDLib source
+        run: |
+          git clone https://github.com/tdlib/td.git td
+          git -C td checkout "$TDLIB_COMMIT"
+      - name: Build with TDLib's own Dockerfile
+        working-directory: td/example/android
+        # NDK 28 aligns libraries to 16 KB pages, which newer phones need.
+        run: |
+          docker build --build-arg COMMIT_HASH="$TDLIB_COMMIT" \
+            --build-arg ANDROID_NDK_VERSION=28.2.13676358 --output out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdlib-android
+          path: td/example/android/out/tdlib.zip
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 240
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Get TDLib source
+        run: |
+          git clone https://github.com/tdlib/td.git td
+          git -C td checkout $env:TDLIB_COMMIT
+      - name: Install build tools
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install gperf:x64-windows openssl:x64-windows-static-md zlib:x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows\tools\gperf" >> $env:GITHUB_PATH
+      - name: Build TDLib
+        working-directory: td
+        run: |
+          cmake -S . -B build -A x64 -DCMAKE_INSTALL_PREFIX="$PWD/example/java/td" -DTD_ENABLE_JNI=ON "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --target install --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Build the Java library
+        working-directory: td/example/java
+        run: |
+          cmake -S . -B build -A x64 -DCMAKE_INSTALL_PREFIX="$PWD/../tdlib" -DTd_DIR="$PWD/td/lib/cmake/Td" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static-md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build build --config Release --target install --parallel
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tdlib-windows
+          path: |
+            td/example/tdlib/bin/*.dll
+            td/example/java/org/drinkless/tdlib/TdApi.java
+            td/example/java/org/drinkless/tdlib/Client.java
+          if-no-files-found: error

@@ -19,21 +19,30 @@ val keystoreProperties = Properties().apply {
 val releaseStorePath = keystoreProperties.getProperty("storeFile")
 val hasReleaseKeystore = !releaseStorePath.isNullOrBlank() && rootProject.file(releaseStorePath).exists()
 
+// The app's own Telegram key from my.telegram.org, kept out of git. Without it, no Telegram.
+val telegramKey = Properties().apply {
+    rootProject.file("keystore/telegram.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
 android {
     namespace = "com.downloadhub.app"
+    sourceSets.getByName("main").jniLibs.srcDir(rootProject.file("tdlib/android"))
     compileSdk = 37
 
     defaultConfig {
         applicationId = "com.opendownloadmanager.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 101
-        versionName = "2.2.49"
+        versionCode = 102
+        versionName = "2.2.50"
 
         // Single source of truth for the About page and the in-app updater.
         buildConfigField("String", "GITHUB_OWNER", "\"RDK456\"")
         buildConfigField("String", "GITHUB_REPO", "\"open-download-manager\"")
         buildConfigField("String", "GITHUB_URL", "\"https://github.com/RDK456/open-download-manager\"")
+
+        buildConfigField("int", "TELEGRAM_API_ID", telegramKey.getProperty("api_id")?.trim()?.toIntOrNull()?.toString() ?: "0")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"${telegramKey.getProperty("api_hash")?.trim().orEmpty()}\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

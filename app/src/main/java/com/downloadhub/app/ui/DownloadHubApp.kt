@@ -30,6 +30,7 @@ import com.composables.icons.lucide.Palette
 import com.composables.icons.lucide.Pause
 import com.composables.icons.lucide.Plus
 import com.composables.icons.lucide.Rss
+import com.composables.icons.lucide.Send
 import com.composables.icons.lucide.Search
 import com.composables.icons.lucide.Settings
 import com.composables.icons.lucide.SlidersHorizontal
@@ -644,6 +645,7 @@ fun DownloadHubApp(
                         prefill = youTubePrefill,
                         onPrefillConsumed = viewModel::consumeYouTubePrefill,
                         onFetch = viewModel::fetchYouTubeListing,
+                        onTelegram = viewModel::addTelegramFile,
                         onFetchFormats = viewModel::listYouTubeFormats,
                         onQueue = { entries, audioOnly, ceiling ->
                             viewModel.queueYouTubeEntries(entries, audioOnly, ceiling)
@@ -723,6 +725,7 @@ fun DownloadHubApp(
                         loader = viewModel.thumbnailCache,
                         onWatching = { navigate(AppDestination.PLAYER) }
                     )
+                    AppDestination.TELEGRAM -> TelegramScreen(onDownload = viewModel::addTelegramFile)
                     AppDestination.ARCHIVE -> ArchiveScreen(
                         loader = viewModel.thumbnailCache,
                         onDownload = viewModel::addArchiveFiles
@@ -1508,6 +1511,15 @@ private fun SettingsScreen(
                 title = stringResource(R.string.title_rss),
                 subtitle = stringResource(R.string.settings_rss_hint)
             ) { onRss() }
+            if (com.downloadhub.core.Telegram.available) {
+                var showTelegram by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                if (showTelegram) TelegramSignIn { showTelegram = false }
+                SettingsNavRow(
+                    icon = Lucide.Send,
+                    title = "Telegram",
+                    subtitle = "Sign in to download posts and search files"
+                ) { showTelegram = true }
+            }
             var showGuide by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             if (showGuide) GuideScreen { showGuide = false }
             SettingsNavRow(
@@ -1613,6 +1625,7 @@ private fun destinationTitle(destination: AppDestination): String = when (destin
     AppDestination.PLAYER -> stringResource(R.string.title_player)
     AppDestination.TV -> stringResource(R.string.title_tv)
     AppDestination.ARCHIVE -> stringResource(R.string.title_archive)
+    AppDestination.TELEGRAM -> "Telegram"
     AppDestination.ABOUT -> stringResource(R.string.title_about)
 }
 
@@ -1649,7 +1662,13 @@ private fun ActiveBadge(count: Int, icon: @Composable () -> Unit) {
 }
 
 /** What the Discover tab offers. */
-private fun discoverTiles(): List<DiscoverTile> = listOf(
+private fun discoverTiles(): List<DiscoverTile> = listOfNotNull(
+    DiscoverTile(
+        "Telegram",
+        "Search your chats and public channels, or paste a post link",
+        Lucide.Send,
+        AppDestination.TELEGRAM
+    ).takeIf { com.downloadhub.core.Telegram.available },
     DiscoverTile(
         "Free books",
         "Project Gutenberg, Standard Ebooks, Open Library, the Internet Archive and Wikisource",

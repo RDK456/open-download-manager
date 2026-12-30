@@ -516,7 +516,7 @@ private fun FoundSheet(
                 if (tab.url.startsWith("http") && !selecting) {
                     item(key = "page") {
                         Surface(
-                            onClick = { onStart(listOf(FoundFile(tab.url, "stream", referer = tab.url))) },
+                            onClick = { onStart(listOf(bestOnPage(tab.url, tab.found))) },
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.secondaryContainer,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
@@ -529,7 +529,7 @@ private fun FoundSheet(
                                         tab.title.ifBlank { shownAddress(tab.url) },
                                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
-                                    Text("The downloader reads the page and picks its sharpest video", style = MaterialTheme.typography.labelSmall)
+                                    Text("The sharpest video this page plays", style = MaterialTheme.typography.labelSmall)
                                 }
                                 Icon(Lucide.Download, contentDescription = null)
                             }

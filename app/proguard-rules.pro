@@ -1,6 +1,8 @@
 # DownloadHub keeps release shrinking conservative while the native download engines
 # are initialized through reflection-friendly entry points.
 -keep class org.libtorrent4j.** { *; }
+# TDLib finds its classes and fields by name from native code.
+-keep class org.drinkless.tdlib.** { *; }
 -keep class com.yausername.** { *; }
 # yt-dlp's first start unpacks Python with commons-compress, which builds its zip extra
 # fields by reflection; shrunk, the unpack fails and every video download with it.

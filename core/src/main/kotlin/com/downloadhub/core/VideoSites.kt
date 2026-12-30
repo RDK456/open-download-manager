@@ -119,6 +119,8 @@ object VideoSites {
      * it in a way the page scan cannot see.
      */
     fun isVideoPage(link: String): Boolean {
+        // Signed in, a Telegram post is a file of the account's, not a video page.
+        if (Telegram.handles(link)) return false
         val host = hostOf(link) ?: return false
         val path = runCatching { URI(link.trim()).rawPath }.getOrNull().orEmpty().ifEmpty { "/" }
         // Sites without a known post shape: any page deeper than the home page.

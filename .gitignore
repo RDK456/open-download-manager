@@ -43,3 +43,6 @@ skills-lock.json
 # Names used before the rename
 1-download-manager-extension-*
 1-download-manager-*-files.json
+
+# TDLib binaries, fetched by scripts/get-tdlib.ps1.
+tdlib/

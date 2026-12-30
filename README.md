@@ -67,6 +67,7 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 ### Video, audio and torrents
 - **YouTube** videos, playlists and channels, and about a thousand other sites; pick the quality or save audio (M4A, MP3, Opus, WAV).
 - **Spotify links**: song, album or playlist, saved as audio matched from YouTube.
+- **Telegram**: sign in with your own account to download the file behind a post link, and search your chats and public channels.
 - **Photo galleries** (PC): DeviantArt, Flickr, Pixiv, Instagram and more, with your browser's login or a cookies.txt file when needed.
 - **SponsorBlock**: cut sponsor segments out of videos.
 - **Livestreams from the start**, **split by chapter**, **save as MP4**, and **clip cut** with `#t=start,end`.
@@ -130,7 +131,9 @@ The Windows installer needs no administrator rights. For a silent install:
 ## Build from source
 
 Requirements: JDK 17 and the Android SDK (platform 35, build tools 35.0.0). Set `ANDROID_HOME`
-or `sdk.dir` in `local.properties`, then:
+or `sdk.dir` in `local.properties`. Fetch the Telegram library once with `scripts/get-tdlib.ps1`.
+Telegram sign-in also needs your own key from my.telegram.org in `keystore/telegram.properties`
+(`api_id=`, `api_hash=`); without it the app builds with Telegram left out. Then:
 
 ```text
 gradlew test                  # all unit tests

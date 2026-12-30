@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.LayoutGrid
 import com.composables.icons.lucide.Library
+import com.composables.icons.lucide.Send
 import com.composables.icons.lucide.Tv
 import com.composables.icons.lucide.CirclePlay
 import com.composables.icons.lucide.Film
@@ -545,6 +546,13 @@ fun LibraryScreen(
                         )
                         return@Column
                      }
+                     if (extraPanel == RailEntry.Telegram) {
+                        TelegramPanel(
+                            onDownload = { actions.addPrepared(linkRequest(it.name, it.link, state.settings)) },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        return@Column
+                     }
                      if (extraPanel == RailEntry.Player) {
                         PlayerPanel(items = all, modifier = Modifier.fillMaxSize())
                         return@Column
@@ -599,6 +607,7 @@ fun LibraryScreen(
                      if (youTubeOpen) {
                         YouTubePanel(
                             fetch = actions.fetchYouTubeListing,
+                            onTelegram = { actions.addPrepared(linkRequest(it.name, it.link, state.settings)) },
                             prefill = youTubePrefill,
                             onPrefillConsumed = onYouTubePrefillConsumed,
                             knownIds = all
@@ -1330,6 +1339,14 @@ private fun CategoryRail(
                     icon = Lucide.Tv,
                     compact = compact
                 ) { onExtra(RailEntry.Tv) }
+
+                RailEntry.Telegram -> RailRow(
+                    label = "Telegram",
+                    count = 0,
+                    selected = extraPanel == RailEntry.Telegram,
+                    icon = Lucide.Send,
+                    compact = compact
+                ) { onExtra(RailEntry.Telegram) }
 
                 RailEntry.Archive -> RailRow(
                     label = "Internet Archive",

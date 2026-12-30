@@ -90,7 +90,9 @@ fun YouTubeScreen(
     ) -> Unit,
     /** Called after anything is queued, so the app returns to the Downloads tab. */
     onDone: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A Telegram post is one file of the signed-in account's: queued as it is. */
+    onTelegram: (com.downloadhub.core.Telegram.Found) -> Unit = {}
 ) {
     var link by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -145,6 +147,15 @@ fun YouTubeScreen(
         checked = emptySet()
         title = ""
         single = false
+        if (com.downloadhub.core.Telegram.handles(fetchedLink)) {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.downloadhub.core.Telegram.file(fetchedLink) }
+            }
+            busy = false
+            file.getOrNull()?.let(onTelegram)
+            error = file.fold({ "Added ${it.name} to Downloads." }, { it.message ?: it.toString() })
+            return@LaunchedEffect
+        }
         val found = try {
             onFetch(fetchedLink)
         } catch (cancelled: CancellationException) {

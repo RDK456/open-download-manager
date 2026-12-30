@@ -216,6 +216,9 @@ sealed interface RailEntry {
     /** The whole Internet Archive, every media type, with one-click download of an item. */
     data object Archive : RailEntry
 
+    /** Files on the user's own Telegram account: search, or a post link. */
+    data object Telegram : RailEntry
+
     /** The built-in player, for what has been downloaded. */
     data object Player : RailEntry
 
@@ -253,6 +256,7 @@ fun sidebarEntries(): List<RailEntry> = buildList {
     add(RailEntry.Music)
     add(RailEntry.Tv)
     add(RailEntry.Archive)
+    if (Telegram.available) add(RailEntry.Telegram)
     add(RailEntry.Player)
     add(RailEntry.Heading("Categories"))
     // ALL is already up above as "All Downloads"; repeating it here under Categories
@@ -288,7 +292,7 @@ fun railCount(entry: RailEntry, items: List<DownloadItem>): Int = when (entry) {
     RailEntry.Search -> 0
     // YouTube holds no downloads either: a pasted playlist is not in the queue yet.
     RailEntry.YouTube -> 0
-    RailEntry.Rss, RailEntry.Browser, RailEntry.Books, RailEntry.Movies, RailEntry.Music, RailEntry.Tv, RailEntry.Archive, RailEntry.Player -> 0
+    RailEntry.Rss, RailEntry.Browser, RailEntry.Books, RailEntry.Movies, RailEntry.Music, RailEntry.Tv, RailEntry.Archive, RailEntry.Telegram, RailEntry.Player -> 0
     is RailEntry.Heading -> 0
 }
 

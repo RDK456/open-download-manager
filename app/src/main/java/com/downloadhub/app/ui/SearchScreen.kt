@@ -163,7 +163,7 @@ fun SearchScreen(
     val busy = state.busy
     val message = state.message
     val scope = rememberCoroutineScope()
-    val sources = remember(extraSources) { defaultSearchSources() + moreSearchSources() + videoSearchSources() + extraSources }
+    val sources = remember(extraSources) { defaultSearchSources() + moreSearchSources() + videoSearchSources() + extraSources + com.downloadhub.core.telegramSearchSources() }
 
     fun run() {
         val trimmed = state.query.trim()

@@ -20,6 +20,10 @@ class DownloadHubApplication : Application() {
             return
         }
         container = AppContainer(this)
+        com.downloadhub.core.Telegram.configure(
+            java.io.File(noBackupFilesDir, "telegram"), BuildConfig.TELEGRAM_API_ID, BuildConfig.TELEGRAM_API_HASH,
+            android.os.Build.MODEL, BuildConfig.VERSION_NAME
+        )
         DownloadNotifications.createChannels(this)
         DownloadRecoveryWorker.schedule(this)
         com.downloadhub.app.download.QueueScheduleWorker.schedule(this)

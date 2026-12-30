@@ -246,6 +246,9 @@ val stageExtension by tasks.registering(Copy::class) {
 
 tasks.named("processResources") { dependsOn(stageExtension) }
 
+// The app's own Telegram key from my.telegram.org, kept out of git. Without it, no Telegram.
+tasks.named<ProcessResources>("processResources") { from(rootProject.file("keystore/telegram.properties")) }
+
 /**
  * yt-dlp and ffmpeg in a jar of their own, on the runtime classpath.
  *
@@ -266,6 +269,10 @@ val bundledToolsJar by tasks.registering(Jar::class) {
     // download (ffmpeg-download.zip.part) that was sitting next to them.
     from(ytBinDir) {
         include("yt-dlp.exe", "ffmpeg.exe")
+        into("lib")
+    }
+    from(rootProject.file("tdlib/windows")) {
+        include("tdjni.dll")
         into("lib")
     }
 }

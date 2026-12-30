@@ -75,7 +75,9 @@ fun YouTubePanel(
      * extractor got far enough to rename it.
      */
     onPickExact: (String, com.downloadhub.core.StreamChoice, Boolean, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A Telegram post is one file of the signed-in account's: queued as it is. */
+    onTelegram: (com.downloadhub.core.Telegram.Found) -> Unit = {}
 ) {
     var link by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
@@ -102,6 +104,15 @@ fun YouTubePanel(
         title = ""
         single = false
         job = scope.launch {
+            if (com.downloadhub.core.Telegram.handles(trimmed)) {
+                val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.downloadhub.core.Telegram.file(trimmed) }
+                }
+                busy = false
+                found.getOrNull()?.let(onTelegram)
+                message = found.fold({ "Added ${it.name} to Downloads." }, { it.message ?: it.toString() })
+                return@launch
+            }
             // The callback may never come if the panel leaves mid-lookup; the
             // state writes below are harmless then, and the job is cancelled
             // with the scope.

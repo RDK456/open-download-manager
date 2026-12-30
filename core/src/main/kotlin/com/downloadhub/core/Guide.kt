@@ -134,6 +134,19 @@ object Guide {
             )
         ),
         GuideSection(
+            "link", "Telegram", "Download from your own Telegram account.",
+            phone = listOf(
+                "Discover, Telegram, Sign in: type your number, then the code Telegram sends you.",
+                "Paste a link to a post (t.me/channel/19) to download its file.",
+                "Search then also looks in your chats and in public channels whose name matches."
+            ),
+            pc = listOf(
+                "Telegram in the sidebar, Sign in: scan the QR code with your phone, or use your number.",
+                "Paste a link to a post (t.me/channel/19) to download its file.",
+                "Search then also looks in your chats and in public channels whose name matches."
+            )
+        ),
+        GuideSection(
             "eye", "After the download", "Look, check, open.",
             phone = listOf(
                 "Open a finished download's details to check its MD5, SHA-1, SHA-256 or SHA-512.",

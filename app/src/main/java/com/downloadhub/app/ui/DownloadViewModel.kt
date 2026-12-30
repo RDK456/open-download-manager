@@ -611,6 +611,18 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         }
     }
 
+    fun addTelegramFile(found: com.downloadhub.core.Telegram.Found) {
+        viewModelScope.launch {
+            val id = runCatching {
+                repository.create(
+                    DownloadCreateRequest(source = DownloadSource.HTTP, url = found.link, fileName = found.name, category = null)
+                ).id
+            }.getOrNull()
+            if (id != null) DownloadService.start(getApplication(), listOf(id))
+            _events.emit(DownloadEvent.Message(if (id != null) "Added ${found.name} to the queue" else "Could not add the file"))
+        }
+    }
+
     /**
      * A YouTube link the add sheet handed over, loaded once by the YouTube tab.
      *

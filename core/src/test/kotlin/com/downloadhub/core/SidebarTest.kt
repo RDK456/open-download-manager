@@ -89,6 +89,7 @@ class SidebarTest {
                     RailEntry.Music -> "Free music"
                     RailEntry.Tv -> "Free TV"
                     RailEntry.Archive -> "Internet Archive"
+                    RailEntry.Telegram -> "Telegram"
                     RailEntry.Player -> "Player"
                     is RailEntry.Heading -> null
                 }
@@ -339,7 +340,7 @@ class SidebarTest {
                 is RailEntry.Search -> "search"
                 is RailEntry.YouTube -> "youtube"
                 is RailEntry.Rss -> "rss"
-                is RailEntry.Browser, is RailEntry.Books, is RailEntry.Movies, is RailEntry.Music, is RailEntry.Tv, is RailEntry.Archive, is RailEntry.Player -> "section"
+                is RailEntry.Browser, is RailEntry.Books, is RailEntry.Movies, is RailEntry.Music, is RailEntry.Tv, is RailEntry.Archive, is RailEntry.Telegram, is RailEntry.Player -> "section"
                 is RailEntry.Heading -> "heading"
             }
         }

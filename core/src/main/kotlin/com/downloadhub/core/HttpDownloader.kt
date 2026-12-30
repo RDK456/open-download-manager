@@ -61,7 +61,8 @@ class HttpDownloader(
     private suspend fun transfer(item: DownloadItem) = withContext(Dispatchers.IO) {
         val work = area.workFile(item.id)
         val policy = runCatching { policies.policyFor(item.id) }.getOrDefault(TransferPolicy())
-        val connections = policy.connections
+        // Telegram hands one file out a part at a time, so more connections only get in each other's way.
+        val connections = if (Telegram.handles(item.url)) 1 else policy.connections
         proxy = policy.proxy
         second = policy.second
         if (item.url.startsWith("ftp://", ignoreCase = true)) {
@@ -303,6 +304,13 @@ class HttpDownloader(
         // download (and a resume later) starts from the real file.
         var url = URL(HostResolver.resolve(item.url, proxy))
         var request = item.request
+        if (Telegram.handles(item.url)) {
+            // Served by us on the loopback address: no proxy, and time for Telegram to send a part.
+            val local = connect(item, URL(Telegram.streamUrl(item.url)), request, range) { it.openConnection(java.net.Proxy.NO_PROXY) }
+            local.readTimeout = 10 * 60_000
+            if (local.responseCode == 502) throw IOException(local.responseMessage)
+            return local
+        }
         var connection = connect(item, url, request, range, other)
         // HttpURLConnection follows redirects only within one scheme, and "http moved to
         // https" is the commonest redirect there is.

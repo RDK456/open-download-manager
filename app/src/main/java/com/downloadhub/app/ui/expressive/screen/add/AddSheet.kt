@@ -153,7 +153,8 @@ fun AddSheet(
     // Look at a plain link once typing has paused. Cancelled and restarted on every edit.
     var notes by remember { mutableStateOf<List<AddNote>?>(null) }
     var probing by remember { mutableStateOf(false) }
-    val probeable = (edited || checkRequested) && (check is LinkCheck.Http || check is LinkCheck.Duplicate)
+    val probeable = (edited || checkRequested) && (check is LinkCheck.Http || check is LinkCheck.Duplicate) &&
+        !com.downloadhub.core.Telegram.handles(link.trim())
     LaunchedEffect(link, probeable, online) {
         notes = null
         if (!probeable) { probing = false; return@LaunchedEffect }

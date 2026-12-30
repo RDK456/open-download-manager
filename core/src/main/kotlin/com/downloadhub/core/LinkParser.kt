@@ -17,6 +17,8 @@ object LinkParser {
         return when {
             normalized.startsWith("magnet:") -> DownloadSource.TORRENT
             isYouTube(normalized) -> DownloadSource.YOUTUBE
+            // Signed in: the post's own file, any kind. Not signed in, yt-dlp reads public videos.
+            Telegram.handles(link) -> DownloadSource.HTTP
             // Pages too: a Spotify song is fetched from YouTube, a picture page by gallery-dl.
             Spotify.isSpotify(link) || Gallery.first(link) -> DownloadSource.YOUTUBE
             // Instagram, TikTok, Reddit, X...: a page with a video, read by yt-dlp.

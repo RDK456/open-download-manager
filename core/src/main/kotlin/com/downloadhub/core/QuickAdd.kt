@@ -49,8 +49,12 @@ data class LinkProbe(val totalBytes: Long?, val fileName: String?)
  */
 object HttpProbe {
     fun probe(url: String, headers: Map<String, String> = emptyMap(), proxy: Proxy? = null): Result<LinkProbe> =
-        // Some hosts refuse the one-byte range outright but serve the plain request.
-        ask(url, headers, proxy, ranged = true).recoverCatching { ask(url, headers, proxy, ranged = false).getOrThrow() }
+        if (Telegram.handles(url)) {
+            ask(Telegram.streamUrl(url), emptyMap(), Proxy.NO_PROXY, ranged = true)
+        } else {
+            // Some hosts refuse the one-byte range outright but serve the plain request.
+            ask(url, headers, proxy, ranged = true).recoverCatching { ask(url, headers, proxy, ranged = false).getOrThrow() }
+        }
 
     private fun ask(url: String, headers: Map<String, String>, proxy: Proxy?, ranged: Boolean): Result<LinkProbe> = runCatching {
         val target = URL(HostResolver.resolve(url, proxy))

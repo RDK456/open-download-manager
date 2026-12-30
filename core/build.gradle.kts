@@ -14,6 +14,10 @@ kotlin {
     }
 }
 
+// TDLib's Java classes, built from official source by .github/workflows/tdlib.yml.
+sourceSets.main { java.srcDir(rootProject.file("tdlib/java")) }
+check(rootProject.file("tdlib/java").isDirectory) { "TDLib is missing: run scripts/get-tdlib.ps1" }
+
 dependencies {
     implementation(libs.kotlinx.coroutines.core)
     // The libtorrent4j JVM artifact carries no native code, so :core stays

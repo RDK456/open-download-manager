@@ -9,9 +9,9 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "Phone browser: rebuilt toolbar, menu, tab switcher and new tab page.",
-        "Phone: add trackers to a torrent; \"Add public trackers\" now stays on.",
-        "A pasted video link shows its qualities straight away."
+        "Telegram: sign in to download post links and search your chats and channels.",
+        "Telegram has its own page: in the PC sidebar, and under Discover on the phone.",
+        "Phone browser: \"Best quality from this page\" now picks the video it found."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

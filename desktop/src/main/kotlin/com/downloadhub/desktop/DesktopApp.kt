@@ -428,6 +428,12 @@ fun SettingsDialog(
                                 minLines = 2,
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
                             )
+                            if (com.downloadhub.core.Telegram.available) {
+                                SectionHeading("Telegram")
+                                var telegramOpen by remember { mutableStateOf(false) }
+                                if (telegramOpen) TelegramDialog { telegramOpen = false }
+                                OutlinedButton(onClick = { telegramOpen = true }, modifier = Modifier.padding(bottom = 10.dp)) { Text("Sign in to Telegram") }
+                            }
                             SectionHeading("Guide")
                             var guideOpen by remember { mutableStateOf(false) }
                             if (guideOpen) GuideDialog { guideOpen = false }

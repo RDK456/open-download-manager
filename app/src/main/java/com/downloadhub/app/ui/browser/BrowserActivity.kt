@@ -48,6 +48,7 @@ import com.downloadhub.app.data.model.ThemeMode
 import com.downloadhub.app.ui.theme.DownloadHubTheme
 import com.downloadhub.core.BrowserRules
 import com.downloadhub.core.Browsing
+import com.downloadhub.core.LinkParser
 import com.downloadhub.core.Hls
 import com.downloadhub.core.PopupDecision
 import java.io.File
@@ -108,6 +109,19 @@ internal class FoundFile(
     /** The qualities a stream offers, best first, once its playlist has been read. */
     var variants by mutableStateOf<List<Hls.Variant>>(emptyList())
     var seconds by mutableStateOf(0.0)
+}
+
+/**
+ * What "Best quality from this page" downloads. Sites yt-dlp knows get the page itself. On any
+ * other, yt-dlp often finds nothing, so the stream the player already loaded is used: a master
+ * playlist first, else the longest one, which leaves out short ad clips.
+ */
+internal fun bestOnPage(page: String, found: List<FoundFile>): FoundFile {
+    val whole = FoundFile(page, "stream", referer = page)
+    if (LinkParser.isVideo(page)) return whole
+    return found.filter { it.kind == "stream" && it.url.substringBefore('?').let { u -> u.endsWith(".m3u8", true) || u.endsWith(".mpd", true) } }
+        .maxWithOrNull(compareBy<FoundFile>({ it.variants.firstOrNull()?.height ?: 0 }, { it.seconds }))
+        ?: whole
 }
 
 internal class Tab {

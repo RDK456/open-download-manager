@@ -83,6 +83,7 @@ fun main(args: Array<String>) {
 
     // Started by Windows at sign-in (AutoStart), or asked for in Settings: straight to the tray.
     val atSignIn = AutoStart.SWITCH in args
+    configureTelegram()
     val controller = DesktopController(
         housekeepingDelayMillis = if (atSignIn) QuietStart.HOUSEKEEPING_DELAY_MILLIS else 0L
     )

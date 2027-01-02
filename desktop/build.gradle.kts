@@ -133,6 +133,8 @@ val fetchYtDlp by tasks.registering {
             .apply {
                 setRequestProperty("Accept", "application/vnd.github+json")
                 setRequestProperty("User-Agent", "open-download-manager-build")
+                // GitHub's own build machines share one address and run out of anonymous lookups.
+                System.getenv("GITHUB_TOKEN")?.let { setRequestProperty("Authorization", "Bearer $it") }
                 connectTimeout = 20_000
                 readTimeout = 20_000
             }

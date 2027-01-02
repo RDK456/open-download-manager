@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.BatteryWarning
 import com.composables.icons.lucide.CloudDownload
+import com.composables.icons.lucide.Link
 import com.composables.icons.lucide.HardDrive
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.WifiOff
@@ -43,7 +44,7 @@ fun NoticeBanner(
     val (container, onContainer) = when (kind) {
         BannerKind.STORAGE -> scheme.errorContainer to scheme.onErrorContainer
         BannerKind.NETWORK -> scheme.secondaryContainer to scheme.onSecondaryContainer
-        BannerKind.NOTIFICATIONS, BannerKind.BATTERY -> scheme.tertiaryContainer to scheme.onTertiaryContainer
+        BannerKind.NOTIFICATIONS, BannerKind.BATTERY, BannerKind.LINKS -> scheme.tertiaryContainer to scheme.onTertiaryContainer
         BannerKind.UPDATE -> scheme.primaryContainer to scheme.onPrimaryContainer
     }
     val text = kind.content()
@@ -77,4 +78,5 @@ private fun iconFor(kind: BannerKind): ImageVector = when (kind) {
     BannerKind.NOTIFICATIONS -> Lucide.Bell
     BannerKind.BATTERY -> Lucide.BatteryWarning
     BannerKind.UPDATE -> Lucide.CloudDownload
+    BannerKind.LINKS -> Lucide.Link
 }

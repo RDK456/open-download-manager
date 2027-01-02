@@ -82,9 +82,13 @@ fun DownloadEntity.toRowModel(
     // A torrent that has received nothing yet keeps having its row touched while it looks for
     // peers, so for it the quiet time counts from when it was added, not from the last touch.
     val quietSince = if (isTorrent && bytesDownloaded == 0L) createdAt else updatedAt
-    val stalled = status == DownloadStatus.RUNNING && !waiting && speedBytesPerSecond <= 0 && quietSince > 0 && now - quietSince >= STALLED_AFTER_MS
+    // Every byte is here; what is left is moving the file to its folder, which takes a while for a big one.
+    val saving = status == DownloadStatus.RUNNING && source == com.downloadhub.app.data.model.DownloadSource.HTTP &&
+        hasSize && bytesDownloaded >= totalBytes
+    val stalled = !saving && status == DownloadStatus.RUNNING && !waiting && speedBytesPerSecond <= 0 && quietSince > 0 && now - quietSince >= STALLED_AFTER_MS
     val seeding = isTorrent && status == DownloadStatus.COMPLETED && seedingSinceEpochMillis > 0 && seedingStoppedAtEpochMillis == 0L
     val headline = when {
+        saving -> "Saving"
         waiting && conditions.lowStorage -> "Paused: not enough space"
         waiting -> "Waiting for network"
         stalled && isTorrent && swarm != null && swarm.isEmpty -> "No seeds or peers found"

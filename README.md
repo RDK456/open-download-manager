@@ -57,6 +57,7 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 - **Fast, resumable** segmented HTTP/HTTPS with pause, resume, retry, per-file speed limits and a one-click slow mode.
 - **FTP** links resume when the server allows it.
 - **Dead links and mirrors**: fetch the Internet Archive copy of a dead link, download a `.metalink` from several mirrors at once with every part checked, add spare links (PC), swap an expired link and keep your progress.
+- **No more waiting at 99%**: when one connection crawls at the end, the others finish its part.
 - **Batch**: many links at once, or a range like `file[001-120].jpg`; duplicates are caught.
 - **Queues and schedule**: several queues with start and stop times, per-queue retries, and a "when done" action on PC.
 - **Smart links**: GitHub and Hugging Face file pages download the real file.
@@ -84,6 +85,8 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 - **Command line and JSON-RPC** (PC), described below.
 
 ### Built-in browser
+
+- **Open tapped links in ODM** (phone): make ODM the default browser, so file links download and pages open in its browser. File links you share or copy start by themselves.
 - A clean, Brave-style menu, start page and settings.
 - A list of the files and streams on the page, with a quality choice for video; blocks ads and pop-ups; tabs, private tabs, bookmarks, history, find in page.
 - **Search suggestions** as you type (never in private tabs), and a toolbar that steps aside while you read (phone).

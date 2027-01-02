@@ -138,6 +138,10 @@ class DownloadService : Service() {
             ACTION_PAUSE -> intent.getStringExtra(EXTRA_ID)?.let { scope.launch { pause(it) } }
             ACTION_RESUME -> intent.getStringExtra(EXTRA_ID)?.let { scope.launch { resume(it) } }
             ACTION_RETRY -> intent.getStringExtra(EXTRA_ID)?.let { scope.launch { retry(it) } }
+            ACTION_REPLACE_LINK -> intent.getStringExtra(EXTRA_ID)?.let { id ->
+                val url = intent.getStringExtra(EXTRA_URL) ?: return@let
+                scope.launch { replaceLink(id, url) }
+            }
             ACTION_CANCEL -> intent.getStringExtra(EXTRA_ID)?.let { scope.launch { cancel(it) } }
         // One file of one torrent, by index. An index below zero arrives from a control
         // that was not wired up, and is refused rather than clamped: clamping would set a
@@ -710,6 +714,15 @@ class DownloadService : Service() {
         enqueue(id)
     }
 
+    /** A fresh address for a download whose link expired; it carries on from the bytes it has. */
+    private suspend fun replaceLink(id: String, url: String) {
+        val item = dao.getById(id) ?: return
+        if (item.source != DownloadSource.HTTP || (item.status != DownloadStatus.FAILED && item.status != DownloadStatus.PAUSED)) return
+        dao.updateUrl(id, url, System.currentTimeMillis())
+        refreshed.remove(id)
+        retry(id)
+    }
+
     private suspend fun cancel(id: String) {
         val item = dao.getById(id) ?: return
         if (item.source == DownloadSource.YOUTUBE) {
@@ -925,6 +938,16 @@ class DownloadService : Service() {
             ContextCompat.startForegroundService(context, intent)
         }
 
+        /** Points a stopped download at a fresh link and resumes it. */
+        fun requestReplaceLink(context: Context, id: String, url: String) {
+            val intent = Intent(context, DownloadService::class.java).apply {
+                action = ACTION_REPLACE_LINK
+                putExtra(EXTRA_ID, id)
+                putExtra(EXTRA_URL, url)
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+
         /** Drops a removed download's readings, so nothing is left behind for its id. */
         fun forgetFileProgress(id: String) {
             fileProgress.value = fileProgress.value - id
@@ -933,6 +956,8 @@ class DownloadService : Service() {
         const val ACTION_PAUSE = "com.downloadhub.app.action.PAUSE"
         const val ACTION_RESUME = "com.downloadhub.app.action.RESUME"
         const val ACTION_RETRY = "com.downloadhub.app.action.RETRY"
+        const val ACTION_REPLACE_LINK = "com.downloadhub.app.action.REPLACE_LINK"
+        const val EXTRA_URL = "url"
         const val ACTION_CANCEL = "com.downloadhub.app.action.CANCEL"
         const val ACTION_SET_FILE_PRIORITY = "com.downloadhub.app.action.SET_FILE_PRIORITY"
         const val ACTION_SET_SEQUENTIAL = "com.downloadhub.app.action.SET_SEQUENTIAL"

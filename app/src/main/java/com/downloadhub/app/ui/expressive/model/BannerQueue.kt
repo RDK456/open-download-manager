@@ -3,9 +3,9 @@ package com.downloadhub.app.ui.expressive.model
 /**
  * Notices that can sit at the top of the Downloads list. Declaration order is priority: the
  * first one that applies is the one shown. Storage comes first because it stops the whole
- * queue; the update notice comes last because it never blocks anything.
+ * queue; the update notice comes near the end because it never blocks anything, with the offer to open tapped links after it.
  */
-enum class BannerKind { STORAGE, NETWORK, NOTIFICATIONS, BATTERY, UPDATE }
+enum class BannerKind { STORAGE, NETWORK, NOTIFICATIONS, BATTERY, UPDATE, LINKS }
 
 /** What to draw: [shown] in priority order, and how many more are folded behind a link. */
 data class BannerPlan(val shown: List<BannerKind>, val hiddenCount: Int)

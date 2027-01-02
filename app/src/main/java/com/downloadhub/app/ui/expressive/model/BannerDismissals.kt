@@ -10,6 +10,8 @@ private const val DAY_MS = 24L * 60 * 60 * 1000
 fun BannerKind.snoozeMillis(): Long? = when (this) {
     BannerKind.BATTERY, BannerKind.NOTIFICATIONS -> 30 * DAY_MS
     BannerKind.UPDATE -> 7 * DAY_MS
+    // An offer, made once.
+    BannerKind.LINKS -> Long.MAX_VALUE
     BannerKind.STORAGE, BannerKind.NETWORK -> null
 }
 

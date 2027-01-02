@@ -73,6 +73,10 @@ fun DownloadsTab(
     val online by rememberOnline()
     val notificationsOn by rememberNotificationsEnabled()
     val batteryExempt by rememberOnResume { viewModel.isBatteryExempt() }
+    val canOpenLinks by rememberOnResume { com.downloadhub.app.ui.askForTappedLinks(context) != null }
+    val askLinks = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) {}
 
     // "Not now" is remembered on the device, not just while this tab is on screen: leaving the
     // tab or closing the app must not bring the notice back (see DismissalLedger).
@@ -80,7 +84,7 @@ fun DownloadsTab(
     var ledger by remember { mutableStateOf(DismissalLedger.from { prefs.getLong("dismissed_${it.name}", 0L) }) }
     var expanded by rememberSaveable { mutableStateOf(false) }
 
-    val active = remember(online, notificationsOn, batteryExempt, update.status, freeBytes, needed, everything.isEmpty()) {
+    val active = remember(online, notificationsOn, batteryExempt, canOpenLinks, update.status, freeBytes, needed, everything.isEmpty()) {
         buildSet {
             if (storageIsLow(freeBytes, needed)) add(BannerKind.STORAGE)
             if (!online) add(BannerKind.NETWORK)
@@ -88,6 +92,7 @@ fun DownloadsTab(
             // Only worth nagging about once there is a download for the phone to stop.
             if (!batteryExempt && everything.isNotEmpty()) add(BannerKind.BATTERY)
             if (update.status is UpdateStatus.Available) add(BannerKind.UPDATE)
+            if (canOpenLinks) add(BannerKind.LINKS)
         }
     }
 
@@ -119,6 +124,7 @@ fun DownloadsTab(
                 BannerKind.BATTERY -> viewModel.requestBatteryExemption()
                 BannerKind.UPDATE -> onOpenAbout()
                 BannerKind.STORAGE -> onOpenDownloadSettings()
+                BannerKind.LINKS -> runCatching { com.downloadhub.app.ui.askForTappedLinks(context)?.let(askLinks::launch) }
                 else -> Unit
             }
         },

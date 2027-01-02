@@ -201,6 +201,15 @@ class MainActivity : ComponentActivity() {
             ?: listOfNotNull(data, clipUri, streamUri)
                 .firstOrNull { it.scheme == "http" || it.scheme == "https" || it.scheme == "magnet" }
                 ?.toString()
+        // As the default browser ODM is sent every tapped link: a page is opened, not queued.
+        // A file the address does not give away is still caught by the browser when it arrives.
+        if (link != null && intent.action == Intent.ACTION_VIEW && isDefaultBrowser() &&
+            !com.downloadhub.core.LinkParser.looksLikeDownload(link)
+        ) {
+            com.downloadhub.app.ui.browser.BrowserActivity.open(this, link, showFiles = false)
+            intent.data = null // Or coming back after Android closed the app opens it again.
+            return
+        }
         if (link != null) incomingLink = link
 
         // Anything else that arrived as a file (a PDF, an APK, an image) is not a
@@ -213,6 +222,10 @@ class MainActivity : ComponentActivity() {
         }
         incomingDownloadId = intent.getStringExtra(EXTRA_DOWNLOAD_ID) ?: incomingDownloadId
     }
+
+    private fun isDefaultBrowser(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q &&
+            getSystemService(android.app.role.RoleManager::class.java)?.isRoleHeld(android.app.role.RoleManager.ROLE_BROWSER) == true
 
     private fun isTorrentContent(uri: Uri): Boolean = runCatching {
         if (uri.scheme != "content" && uri.scheme != "file") return@runCatching false

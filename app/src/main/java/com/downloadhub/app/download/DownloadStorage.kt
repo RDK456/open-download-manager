@@ -159,7 +159,7 @@ class DownloadStorage(private val context: Context) {
         if (!source.exists()) throw IOException("Download staging file is missing")
         if (destinationTreeUri.isNullOrBlank()) {
             val target = targetFile(preferredName, category)
-            moveOrCopyFile(source, target)
+            moveWhole(source, target)
             return PublishedTarget(target.absolutePath)
         }
 
@@ -171,7 +171,7 @@ class DownloadStorage(private val context: Context) {
             ?: throw IOException("Could not create $name in the selected folder")
         try {
             context.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
-                source.inputStream().use { input -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
+                source.inputStream().use { input -> input.copyTo(output, COPY_BUFFER_BYTES) }
             } ?: throw IOException("Could not open the selected destination")
         } catch (error: Throwable) {
             runCatching { context.contentResolver.delete(document.uri, null, null) }
@@ -192,7 +192,7 @@ class DownloadStorage(private val context: Context) {
         if (source.isFile) return publishFile(source, preferredName, destinationTreeUri, category)
         if (destinationTreeUri.isNullOrBlank()) {
             val target = uniqueDirectory(root, preferredName)
-            moveOrCopyDirectory(source, target)
+            moveWhole(source, target)
             return PublishedTarget(target.absolutePath, isDirectory = true)
         }
 
@@ -269,14 +269,6 @@ class DownloadStorage(private val context: Context) {
             .filter { it.isFile && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
             .maxByOrNull { it.length() }
 
-    fun copyDirectory(source: File, target: File) {
-        if (!target.exists()) target.mkdirs()
-        source.listFiles()?.forEach { child ->
-            val destination = File(target, child.name)
-            if (child.isDirectory) copyDirectory(child, destination) else child.copyTo(destination, overwrite = true)
-        }
-    }
-
     private fun treeFor(uriString: String): DocumentFile {
         val tree = DocumentFile.fromTreeUri(context, Uri.parse(uriString))
         if (tree == null || !tree.canWrite()) {
@@ -309,20 +301,6 @@ class DownloadStorage(private val context: Context) {
         return candidate
     }
 
-    private fun moveOrCopyFile(source: File, target: File) {
-        if (!source.renameTo(target)) {
-            source.copyTo(target, overwrite = false)
-            source.delete()
-        }
-    }
-
-    private fun moveOrCopyDirectory(source: File, target: File) {
-        if (!source.renameTo(target)) {
-            copyDirectory(source, target)
-            source.deleteRecursively()
-        }
-    }
-
     private fun copyDirectoryToDocument(source: File, target: DocumentFile) {
         source.listFiles()?.forEach { child ->
             val name = LinkParser.sanitizeFileName(child.name, "file")
@@ -335,7 +313,7 @@ class DownloadStorage(private val context: Context) {
                     ?: throw IOException("Could not create $name in the selected folder")
                 try {
                     context.contentResolver.openOutputStream(document.uri, "w")?.use { output ->
-                        child.inputStream().use { input -> input.copyTo(output, DEFAULT_BUFFER_SIZE) }
+                        child.inputStream().use { input -> input.copyTo(output, COPY_BUFFER_BYTES) }
                     } ?: throw IOException("Could not open the selected destination")
                 } catch (error: Throwable) {
                     runCatching { context.contentResolver.delete(document.uri, null, null) }
@@ -359,7 +337,54 @@ class DownloadStorage(private val context: Context) {
     }.getOrDefault(false)
 
     companion object {
+        /** Every write into shared storage goes through another process, so few big ones. */
+        internal const val COPY_BUFFER_BYTES = 1024 * 1024
+
         fun extensionFor(file: File): String =
             file.extension.lowercase(Locale.US)
     }
+}
+
+/**
+ * Moves a finished file or folder to [target], which appears only once it is whole.
+ *
+ * From Android 11 a "rename" out of the app's own folder is really a copy made by the system,
+ * under the name it is given and left there half done when space runs out. So room is checked
+ * first, and the copy has a hidden name until it is complete. On any failure [source] is kept.
+ */
+internal fun moveWhole(
+    source: File,
+    target: File,
+    renameCopies: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+    roomIn: (File) -> Long = File::getUsableSpace
+) {
+    val parent = target.parentFile ?: throw IOException("Could not save ${target.name}")
+    parent.mkdirs()
+    val size = source.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    fun needRoom() {
+        if (roomIn(parent) < size) throw IOException("No space left on device")
+    }
+    // The same name each time, so a try cut short by a crash is cleared by the next.
+    val temp = File(parent, ".odm-${Integer.toHexString(source.path.hashCode())}.part")
+    temp.deleteRecursively()
+    try {
+        if (renameCopies) needRoom()
+        if (!source.renameTo(temp)) {
+            temp.deleteRecursively()
+            needRoom()
+            source.walkTopDown().forEach { from ->
+                val to = if (from == source) temp else File(temp, from.relativeTo(source).path)
+                if (from.isDirectory) to.mkdirs() else from.copyTo(to, overwrite = true, bufferSize = DownloadStorage.COPY_BUFFER_BYTES)
+            }
+        }
+        if (!temp.renameTo(target)) {
+            // The system may have moved rather than copied: what is there now goes back.
+            if (!source.exists()) temp.renameTo(source)
+            throw IOException("Could not save ${target.name}")
+        }
+    } catch (error: Throwable) {
+        if (source.exists()) temp.deleteRecursively()
+        throw error
+    }
+    source.deleteRecursively()
 }

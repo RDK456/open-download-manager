@@ -35,4 +35,9 @@ fun BannerKind.content(): BannerContent = when (this) {
         "A new version is ready to install.",
         listOf(BannerAction("View"), BannerAction("Later", dismisses = true))
     )
+    BannerKind.LINKS -> BannerContent(
+        "Open tapped links in ODM?",
+        "File links you tap anywhere download here, and pages open in ODM's browser. Android will ask you to make ODM the default browser.",
+        listOf(BannerAction("Turn on"), BannerAction("No thanks", dismisses = true))
+    )
 }

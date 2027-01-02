@@ -61,9 +61,12 @@ class SegmentState(val total: Long, segments: List<Segment>) {
     val downloaded: Long get() = segments.sumOf { it.done.coerceAtMost(it.length) }
     val isComplete: Boolean get() = segments.all { it.isComplete }
 
+    // Not while a range is being split: a list with a gap in it cannot be read back.
+    @Synchronized
     fun encode(): String = buildString {
         append(VERSION).append(' ').append(total).append('\n')
-        segments.forEach { append(it.start).append(' ').append(it.end).append(' ').append(it.done).append('\n') }
+        // A range cut short while being read can hold a few bytes past its new end.
+        segments.forEach { append(it.start).append(' ').append(it.end).append(' ').append(it.done.coerceAtMost(it.length)).append('\n') }
     }
 
     /** Written to a temporary file and renamed, so a crash mid-write leaves the old state. */
@@ -131,5 +134,8 @@ class SegmentState(val total: Long, segments: List<Segment>) {
 
         /** A range is only split when each half keeps at least this much. */
         const val MIN_SPLIT_BYTES = 1L * 1024 * 1024
+
+        /** The same for the last bytes of a file, when the connection holding them crawls. */
+        const val TAIL_SPLIT_BYTES = 16L * 1024
     }
 }

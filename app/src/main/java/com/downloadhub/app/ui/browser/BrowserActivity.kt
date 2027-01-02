@@ -276,7 +276,7 @@ open class BrowserActivity : ComponentActivity() {
         val url = intent.getStringExtra(OPEN_URL) ?: return false
         intent.removeExtra(OPEN_URL)
         if (newTab(url) == null) tab?.let { load(it, url) }
-        wantFiles = true
+        if (intent.getBooleanExtra(SHOW_FILES, true)) wantFiles = true
         return true
     }
 
@@ -1005,18 +1005,24 @@ open class BrowserActivity : ComponentActivity() {
 
     companion object {
         private const val OPEN_URL = "open_url"
+        private const val SHOW_FILES = "show_files"
 
-        fun open(context: Context, url: String? = null) {
+        /** [showFiles] offers the page's files at once: right for a pasted link, not for one tapped to read. */
+        fun open(context: Context, url: String? = null, showFiles: Boolean = true) {
             if (BrowserStore(context).load().alwaysIncognito && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                return openIncognito(context, url)
+                return openIncognito(context, url, showFiles)
             }
-            start(context, BrowserActivity::class.java, url)
+            start(context, BrowserActivity::class.java, url, showFiles)
         }
 
-        fun openIncognito(context: Context, url: String? = null) = start(context, IncognitoBrowserActivity::class.java, url)
+        fun openIncognito(context: Context, url: String? = null, showFiles: Boolean = true) =
+            start(context, IncognitoBrowserActivity::class.java, url, showFiles)
 
-        private fun start(context: Context, screen: Class<*>, url: String?) {
-            context.startActivity(Intent(context, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(OPEN_URL, url))
+        private fun start(context: Context, screen: Class<*>, url: String?, showFiles: Boolean) {
+            context.startActivity(
+                Intent(context, screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(OPEN_URL, url).putExtra(SHOW_FILES, showFiles)
+            )
         }
     }
 }

@@ -9,10 +9,10 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "Paste a Telegram post link and its file downloads; you are asked to sign in once if needed.",
-        "Phone and PC together: see the PC's downloads on the phone and copy files both ways over Wi-Fi.",
-        "Search finds words inside your finished text files, documents and e-books.",
-        "The browser suggests searches as you type, and downloads can be tagged on the phone too."
+        "Downloads no longer hang at 99%. One that is stuck from before finishes: just resume it.",
+        "Links with a long code instead of a name now save under the file's real name and type.",
+        "Link expired on the phone? Copy a fresh one, open ODM, and the download carries on.",
+        "On the phone, file links you share or copy now start by themselves, and ODM can open the links you tap."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

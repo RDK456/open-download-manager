@@ -1654,13 +1654,26 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
      * A link from outside the app: shared or opened from a browser, or picked up from the
      * clipboard. With "Add links from the browser straight away" on it goes into the queue
      * without a sheet - a magnet included; otherwise, and always for YouTube (which needs a
-     * quality chosen), the add sheet opens on it.
+     * quality chosen), a web page or a link already in the list, the add sheet opens on it.
+     * A fresh link for a download whose own link expired carries that one on.
      */
     fun handleIncoming(link: String) {
         viewModelScope.launch {
             val source = LinkParser.sourceFor(link)
             val auto = settings.downloadSettings.first().autoQueueIncoming
-            if (!auto || source == DownloadSource.YOUTUBE) {
+            // Read from storage: a link copied before the app opened comes in before the list has loaded.
+            val known = repository.observeAll().first()
+            com.downloadhub.app.ui.expressive.model.expiredTwin(link, known)?.let {
+                DownloadService.requestReplaceLink(getApplication(), it.id, link)
+                _events.emit(DownloadEvent.Message("Fresh link: carrying on with ${it.fileName}"))
+                return@launch
+            }
+            val ask = !auto || source == DownloadSource.YOUTUBE ||
+                com.downloadhub.app.ui.expressive.model.checkLink(link, known, 1, 1) is com.downloadhub.app.ui.expressive.model.LinkCheck.Duplicate ||
+                (source == DownloadSource.HTTP && !com.downloadhub.core.LinkParser.looksLikeDownload(link) &&
+                    !com.downloadhub.core.Telegram.isAccountPost(link) &&
+                    com.downloadhub.core.PageScanner().isPage(com.downloadhub.core.PageLinks.direct(link)))
+            if (ask) {
                 openEditor(EditorSeed(link = link, source = source))
                 return@launch
             }

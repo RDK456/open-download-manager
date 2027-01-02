@@ -19,6 +19,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RowModelTest {
+    @Test
+    fun aFreshLinkFindsTheDownloadThatExpired() {
+        val fresh = "https://e.org/v1/abc?name=f.iso&sig=2"
+        val expired = entity(DownloadStatus.FAILED, error = "Server returned HTTP 403")
+        fun twin(vararg rows: DownloadEntity) = com.downloadhub.app.ui.expressive.model.expiredTwin(fresh, rows.toList())
+        assertEquals("x", twin(expired)?.id)
+        assertEquals(null, twin(expired, expired.copy(id = "y")))
+        assertEquals(null, twin(expired.copy(fileName = "g.iso")))
+        assertEquals(null, twin(expired.copy(errorMessage = "No space left on device")))
+        assertEquals(null, twin(expired.copy(status = DownloadStatus.COMPLETED)))
+    }
+
     private fun entity(
         status: DownloadStatus,
         done: Long = 0,
@@ -44,6 +56,12 @@ class RowModelTest {
         assertEquals("2m 5s", m.eta)
         assertEquals(BarStyle.WAVY, m.bar)
         assertEquals(StateShapeKind.COOKIE, m.shape)
+    }
+
+    @Test
+    fun aFileBeingMovedToItsFolderIsNotStalled() {
+        val m = entity(DownloadStatus.RUNNING, 1000, 1000).copy(updatedAt = 1).toRowModel(now = 200_000)
+        assertEquals("Saving", m.headline)
     }
 
     @Test

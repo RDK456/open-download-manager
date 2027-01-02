@@ -72,7 +72,7 @@ object Guide {
             phone = listOf(
                 "If a link is dead, ODM can fetch the Internet Archive's saved copy (Advanced).",
                 "A .metalink file lists several mirrors; ODM downloads from several at once and repairs parts that arrive broken.",
-                "Download-failed rows have a retry button."
+                "Link expired? Copy a fresh one and open ODM: the download carries on. Or open its details and tap Use the copied link."
             ),
             pc = listOf(
                 "If a link is dead, ODM can fetch the Internet Archive's saved copy (Settings).",
@@ -112,6 +112,7 @@ object Guide {
             "browser", "Built-in browser", "Download from any page.",
             phone = listOf(
                 "Type in the address bar for search suggestions; the toolbar steps aside while you read.",
+                "Settings > Download settings > Open tapped links in ODM: file links download here, pages open in this browser.",
                 "Open the Browser tab and visit a page; the menu lists Files on this page, with a quality choice for video.",
                 "Menu > Save page for offline keeps the page in Downloads/ODM/Pages as one file.",
                 "Tabs, private tabs, bookmarks, history, find in page, print or save as PDF, add to Home screen.",

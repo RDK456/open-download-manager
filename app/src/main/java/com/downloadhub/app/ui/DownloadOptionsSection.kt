@@ -68,6 +68,20 @@ internal fun TagsSection(item: DownloadEntity, onSave: (String) -> Unit) {
  */
 @Composable
 internal fun RequestSection(item: DownloadEntity, onSave: (HttpRequestOptions) -> Unit) {
+    val stopped = item.status == com.downloadhub.app.data.model.DownloadStatus.FAILED || item.status == com.downloadhub.app.data.model.DownloadStatus.PAUSED
+    if (stopped) {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        TextButton(onClick = {
+            val copied = context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+            val link = com.downloadhub.app.download.LinkParser.extractFirstLink(copied)?.takeIf { it.startsWith("http", ignoreCase = true) }
+            if (link == null) {
+                android.widget.Toast.makeText(context, "Copy the new download link first", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                com.downloadhub.app.download.DownloadService.requestReplaceLink(context, item.id, link)
+            }
+        }) { Text("Link expired? Use the copied link") }
+    }
     var open by remember(item.id) { mutableStateOf(false) }
     if (!open) {
         TextButton(onClick = { open = true }) { Text("Headers, cookies and login...") }

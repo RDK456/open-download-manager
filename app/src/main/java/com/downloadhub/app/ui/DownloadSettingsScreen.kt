@@ -190,10 +190,11 @@ fun DownloadSettingsScreen(
             )
             SettingSwitch(
                 title = "Add links from the browser straight away",
-                subtitle = "Links shared or opened from a browser, and download links you copy, go into the queue without asking",
+                subtitle = "Links shared or opened from a browser, and download links you copy, go into the queue without asking. Web pages still ask",
                 checked = settings.autoQueueIncoming,
                 onChange = onAutoQueueChange
             )
+            TappedLinksSwitch()
         }
 
         SettingsSection("Background reliability") {
@@ -300,6 +301,40 @@ internal fun SettingsSection(title: String, content: @Composable () -> Unit) {
             content()
         }
     }
+}
+
+/** Android's own question that makes ODM the default browser; null where it is already, or cannot be. */
+internal fun askForTappedLinks(context: android.content.Context): android.content.Intent? {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return null
+    val roles = context.getSystemService(android.app.role.RoleManager::class.java) ?: return null
+    val role = android.app.role.RoleManager.ROLE_BROWSER
+    return if (roles.isRoleAvailable(role) && !roles.isRoleHeld(role)) roles.createRequestRoleIntent(role) else null
+}
+
+/**
+ * Android sends a tapped web link only to the default browser, so that is what this asks for.
+ * File links then go to the add sheet and pages to ODM's own browser (MainActivity).
+ */
+@Composable
+private fun TappedLinksSwitch() {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return
+    val context = LocalContext.current
+    val roles = context.getSystemService(android.app.role.RoleManager::class.java) ?: return
+    val role = android.app.role.RoleManager.ROLE_BROWSER
+    if (!roles.isRoleAvailable(role)) return
+    var held by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(roles.isRoleHeld(role)) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { held = roles.isRoleHeld(role) }
+    SettingSwitch(
+        title = "Open tapped links in ODM",
+        subtitle = "Makes ODM the default browser: file links download, pages open in its browser",
+        checked = held,
+        // Android lets an app ask for the role but not give it up: that is done on its own screen.
+        onChange = { on ->
+            runCatching {
+                ask.launch(if (on) askForTappedLinks(context)!! else android.content.Intent(android.provider.Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+            }
+        }
+    )
 }
 
 @Composable

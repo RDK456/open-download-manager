@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class HttpDownloader(
     private val store: DownloadStore,
@@ -58,7 +59,10 @@ class HttpDownloader(
         }
     }
 
-    private suspend fun transfer(item: DownloadItem) = withContext(Dispatchers.IO) {
+    private suspend fun transfer(given: DownloadItem) = withContext(Dispatchers.IO) {
+        // A row added before the link's own name was understood gets it on its next start.
+        val item = rename(given, given.url, null, null)
+        if (item !== given) store.updateMetadata(item.id, item.fileName, item.mimeType, item.category, item.totalBytes, System.currentTimeMillis())
         val work = area.workFile(item.id)
         val policy = runCatching { policies.policyFor(item.id) }.getOrDefault(TransferPolicy())
         // Telegram hands one file out a part at a time, so more connections only get in each other's way.
@@ -74,6 +78,14 @@ class HttpDownloader(
         // full-length already - the single-stream path below would read that as done.
         // A form's answer is made afresh each time: one connection, from the start.
         val form = item.request.body.isNotEmpty()
+        // All here, only never saved: a split download whose list of parts was already dropped.
+        // The link may have died since, so the server is not asked.
+        if (!form && !segments.isFile && item.totalBytes > 0 && work.length() == item.totalBytes &&
+            item.bytesDownloaded >= item.totalBytes - item.totalBytes / 50
+        ) {
+            promoteCompleted(item, work, downloaded = item.totalBytes, total = item.totalBytes)
+            return@withContext
+        }
         if (!form && (connections > 1 || segments.isFile) && downloadSegmented(item, work, segments, connections)) {
             return@withContext
         }
@@ -104,7 +116,7 @@ class HttpDownloader(
                 } else if (responseCode == 416 && existing > 0 && attempt == 0) {
                     val remoteTotal = parseUnsatisfiedTotal(connection.getHeaderField("Content-Range"))
                     if (remoteTotal == existing) {
-                        promoteCompleted(item, work, downloaded = existing, total = remoteTotal)
+                        promoteCompleted(named, work, downloaded = existing, total = remoteTotal)
                         return@withContext
                     }
                     restart = true
@@ -123,15 +135,9 @@ class HttpDownloader(
                 val responseMime = connection.contentType?.substringBefore(';')?.trim()
                 val total = parseTotal(connection, responseCode, existing)
                 val now = System.currentTimeMillis()
-                // The name was guessed from the link when it was added; the response knows
-                // better (Content-Disposition, the URL after redirects, the type). A name
-                // the user typed differs from the guess and is left alone.
-                val guessed = LinkParser.fileNameFrom(item.url, null, item.mimeType)
-                val disposition = connection.getHeaderField("Content-Disposition")
-                val better = LinkParser.resolveDownloadName(connection.url.toString(), disposition, responseMime, item.fileName)
-                if ((item.fileName == guessed || item.fileName == "download") && better != item.fileName) {
-                    named = item.copy(fileName = better)
-                    store.updateMetadata(item.id, better, item.mimeType ?: responseMime, item.category, total, now)
+                named = rename(item, connection.url.toString(), connection.getHeaderField("Content-Disposition"), responseMime)
+                if (named !== item) {
+                    store.updateMetadata(item.id, named.fileName, item.mimeType ?: responseMime, named.category, total, now)
                 }
                 if (responseEtag != null || responseLastModified != null) {
                     store.updateValidators(item.id, responseEtag, responseLastModified, now)
@@ -141,7 +147,7 @@ class HttpDownloader(
                         item.id,
                         named.fileName,
                         responseMime,
-                        item.category,
+                        named.category,
                         total,
                         now
                     )
@@ -150,7 +156,7 @@ class HttpDownloader(
                         item.id,
                         named.fileName,
                         item.mimeType,
-                        item.category,
+                        named.category,
                         total,
                         now
                     )
@@ -361,35 +367,41 @@ class HttpDownloader(
      * will not say how big the file is, and the caller falls back to one stream.
      */
     private suspend fun downloadSegmented(
-        item: DownloadItem,
+        given: DownloadItem,
         work: File,
         segmentFile: File,
         connections: Int
     ): Boolean = coroutineScope {
-        var state = SegmentState.read(segmentFile)
+        var item = given
+        val saved = segmentFile.isFile
+        var state = SegmentState.read(segmentFile)?.takeIf { it.total == work.length() }
         if (state == null) {
+            // The work file is full-length from the start, so without its list it is only holes.
+            if (saved) work.delete()
             segmentFile.delete()
             // A partial from one stream - started before the connection count was raised -
             // is finished the way it was begun rather than thrown away.
             if (work.length() > 0L) return@coroutineScope false
-            val total = probeRangeTotal(item) ?: return@coroutineScope false
+            val (total, named) = probeRangeTotal(item) ?: return@coroutineScope false
+            item = named
             // Below two segments' worth the split costs more than it saves.
             if (total < 2 * SegmentState.MIN_SEGMENT_BYTES) return@coroutineScope false
             state = SegmentState.plan(total, connections)
             work.delete()
-            RandomAccessFile(work, "rw").use { it.setLength(total) }
             state.write(segmentFile)
+            RandomAccessFile(work, "rw").use { it.setLength(total) }
         }
+        val source = item
         val plan = state
         val total = plan.total
 
-        val others = mirrorsOf(item, work)
+        val others = mirrorsOf(source, work)
         // Read once, and only if a mirror is there to be compared with it.
-        val own = lazy { sample(item, total) }
+        val own = lazy { sample(source, total) }
 
         try {
             FileChannel.open(work.toPath(), StandardOpenOption.WRITE).use { channel ->
-                val ticker = launch { reportProgress(item.id, plan, segmentFile) }
+                val ticker = launch { reportProgress(source.id, plan, segmentFile) }
                 try {
                     // Its own scope, so a worker's failure comes out of it as that failure
                     // rather than as the cancellation of everything around it.
@@ -404,12 +416,12 @@ class HttpDownloader(
                                     // The connections are shared out over the addresses; one that does not
                                     // hold this very file, or stops answering, gives its place to the first.
                                     var from = others.getOrNull(worker % (others.size + 1) - 1)
-                                        ?.takeIf { mirror -> own.value?.let { it.contentEquals(sample(mirror, total)) } == true } ?: item
+                                        ?.takeIf { mirror -> own.value?.let { it.contentEquals(sample(mirror, total)) } == true } ?: source
                                     // Each worker keeps taking ranges until none is left to share.
                                     while (true) {
-                                        val segment = plan.steal() ?: break
-                                        if (from === item) {
-                                            if (!fetchSegment(item, segment, channel, working, route)) return@launch
+                                        val segment = plan.steal() ?: plan.takeTail() ?: break
+                                        if (from === source) {
+                                            if (!fetchSegment(source, segment, channel, working, route)) return@launch
                                             continue
                                         }
                                         val served = try {
@@ -420,7 +432,7 @@ class HttpDownloader(
                                         if (served != true) {
                                             if (served == false) working.incrementAndGet()
                                             segment.active = false
-                                            from = item
+                                            from = source
                                         }
                                     }
                                     working.decrementAndGet()
@@ -444,8 +456,10 @@ class HttpDownloader(
             return@coroutineScope false
         }
 
+        // The list goes last: a save that fails or is cut short is then done again from
+        // disk, without the link, which may have expired.
+        promoteCompleted(source, work, downloaded = total, total = total)
         segmentFile.delete()
-        promoteCompleted(item, work, downloaded = total, total = total)
         true
     }
 
@@ -510,8 +524,37 @@ class HttpDownloader(
         FileSources.fileFor(work).delete()
     }
 
-    /** The full size, if the server answers a one-byte range with a 206 that says it. */
-    private fun probeRangeTotal(item: DownloadItem): Long? {
+    /**
+     * Waits out the last bytes with the other connections, and shares them if they crawl:
+     * one slow connection must not hold a whole file at 99%. Null once there is nothing to do.
+     */
+    private suspend fun SegmentState.takeTail(): Segment? {
+        withTimeoutOrNull(SLOW_TAIL_MILLIS) { while (!isComplete) delay(50) }
+        return steal(SegmentState.TAIL_SPLIT_BYTES)
+    }
+
+    /**
+     * [item] under the name its server gives it, and the category that goes with it.
+     *
+     * The name was guessed from the link when it was added; the response knows better
+     * (Content-Disposition, the URL after redirects, the type). A name the user typed
+     * differs from the guess and is left alone, and so is a category they picked.
+     */
+    private fun rename(item: DownloadItem, url: String, disposition: String?, mime: String?): DownloadItem {
+        val guesses = setOf("download", LinkParser.fileNameFrom(item.url, null, item.mimeType), LinkParser.pathName(item.url))
+        if (item.fileName !in guesses) return item
+        val better = LinkParser.resolveDownloadName(url, disposition, mime, item.fileName)
+        // A redirect to an address without a real name must not cost the file the one it has.
+        val said = LinkParser.dispositionName(disposition)
+        val nameless = if (said != null) '.' !in said else !LinkParser.hasKnownType(LinkParser.fileNameFrom(url))
+        if (better == item.fileName || (nameless && LinkParser.hasKnownType(item.fileName))) return item
+        val guessedCategory = LinkParser.categoryFor(item.source, item.fileName, item.mimeType)
+        val category = if (item.category == guessedCategory) LinkParser.categoryFor(item.source, better, item.mimeType ?: mime) else item.category
+        return item.copy(fileName = better, category = category)
+    }
+
+    /** The full size and the name, if the server answers a one-byte range with a 206 that says the size. */
+    private fun probeRangeTotal(item: DownloadItem): Pair<Long, DownloadItem>? {
         val connection = open(item, "bytes=0-0")
         return try {
             if (connection.responseCode != HttpURLConnection.HTTP_PARTIAL) return null
@@ -524,8 +567,9 @@ class HttpDownloader(
             val lastModified = connection.getHeaderField("Last-Modified")
             if (etag != null || lastModified != null) store.updateValidators(item.id, etag, lastModified, now)
             val mime = connection.contentType?.substringBefore(';')?.trim()
-            store.updateMetadata(item.id, item.fileName, item.mimeType ?: mime, item.category, total, now)
-            total
+            val named = rename(item, connection.url.toString(), connection.getHeaderField("Content-Disposition"), mime)
+            store.updateMetadata(item.id, named.fileName, item.mimeType ?: mime, named.category, total, now)
+            total to named
         } catch (error: IOException) {
             null
         } finally {
@@ -564,7 +608,8 @@ class HttpDownloader(
                 connection.inputStream.use { input ->
                     while (!segment.isComplete) {
                         currentCoroutineContext().ensureActive()
-                        val wanted = (segment.length - segment.done).coerceAtMost(buffer.size.toLong()).toInt()
+                        // Not below 0: another worker may have just taken the rest of this range.
+                        val wanted = (segment.length - segment.done).coerceIn(0L, buffer.size.toLong()).toInt()
                         val count = input.read(buffer, 0, wanted)
                         if (count < 0) break
                         NetworkMeter.add(count.toLong())
@@ -600,7 +645,13 @@ class HttpDownloader(
                     }
                     working.incrementAndGet()
                 }
-                if (++failures > retries) throw error
+                // A gone link stays gone. A 403 may be a limit on connections that is about to clear.
+                val allowed = when ((error as? HttpStatusException)?.code) {
+                    401, 404, 410 -> minOf(retries, 1)
+                    403 -> minOf(retries, 3)
+                    else -> retries
+                }
+                if (++failures > allowed) throw error
                 delay(1_000L * failures)
             } finally {
                 connection.disconnect()
@@ -639,6 +690,8 @@ class HttpDownloader(
     ) {
         repair(item, work)
         val now = System.currentTimeMillis()
+        // Saving can mean copying the whole file, so the row must not sit at 99% meanwhile.
+        store.updateProgress(item.id, downloaded, total, percent, 0, -1, now)
         val published = area.publishFile(
             source = work,
             preferredName = item.fileName,
@@ -684,6 +737,8 @@ class HttpDownloader(
         const val TRANSFER_BUFFER_BYTES = 256 * 1024
         /** Dropped connections one segment survives before the download fails. */
         const val SEGMENT_RETRIES = 4
+        /** How long the last bytes may take before the idle connections share them. */
+        const val SLOW_TAIL_MILLIS = 2_000L
         /** How much of a mirror is compared with the first address before it is trusted. */
         const val SAMPLE_BYTES = 64L * 1024
         const val REPAIR_BYTES = 1L * 1024 * 1024

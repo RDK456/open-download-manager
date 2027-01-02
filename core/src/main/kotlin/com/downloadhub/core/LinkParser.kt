@@ -126,7 +126,7 @@ object LinkParser {
 
     /**
      * Whether a link is plainly a download: a magnet, or an http(s) link whose path ends
-     * in a file extension people download. Used to pick links up from the clipboard, where
+     * in a file extension people download, or whose query names such a file. Used to pick links up from the clipboard, where
      * an ordinary page link must be left alone.
      */
     fun looksLikeDownload(link: String): Boolean {
@@ -134,8 +134,10 @@ object LinkParser {
         if (trimmed.startsWith("magnet:", ignoreCase = true)) return true
         if (!trimmed.startsWith("http://", ignoreCase = true) && !trimmed.startsWith("https://", ignoreCase = true)) return false
         val path = runCatching { java.net.URI(trimmed).path }.getOrNull()?.lowercase(Locale.US) ?: return false
-        val extension = path.substringAfterLast('/').substringAfterLast('.', "")
-        return extension in DOWNLOAD_EXTENSIONS
+        val last = path.substringAfterLast('/')
+        // A page with a type of its own (watch.php?file=film.mp4) plays the file it names.
+        val name = if ('.' in last) last else queryName(trimmed)?.lowercase(Locale.US).orEmpty()
+        return name.substringAfterLast('.', "") in DOWNLOAD_EXTENSIONS
     }
 
     private val DOWNLOAD_EXTENSIONS = setOf(
@@ -245,18 +247,43 @@ object LinkParser {
         val fragment = runCatching { URI(url).fragment }.getOrNull().orEmpty()
         if (Regex(""".+\.[A-Za-z0-9]{1,5}""").matches(fragment)) return sanitizeFileName(fragment)
 
-        // The raw path: decoding it here, once, keeps a "+" a "+" and "%25" a "%".
-        val path = runCatching { URI(url).rawPath }.getOrNull().orEmpty()
-        val pathName = path.substringAfterLast('/')
-        if (pathName.isNotBlank()) {
-            val decoded = runCatching {
-                URLDecoder.decode(pathName.replace("+", "%2B"), StandardCharsets.UTF_8.name())
-            }.getOrDefault(pathName)
-            return sanitizeFileName(decoded)
-        }
+        val fromPath = pathName(url)
+        // A signed link (`/download/<id>?name=film.mkv&sig=...`) keeps the name in its query.
+        if (fromPath == null || !hasKnownType(fromPath)) queryName(url)?.let { return sanitizeFileName(it) }
+        if (fromPath != null) return fromPath
 
         val extension = extensionForMime(mimeType)
         return if (extension.isBlank()) "download" else "download.$extension"
+    }
+
+    /** The last part of the address's path, or null when it has none. */
+    fun pathName(url: String): String? {
+        // The raw path: decoding it here, once, keeps a "+" a "+" and "%25" a "%".
+        val raw = runCatching { URI(url).rawPath }.getOrNull().orEmpty().substringAfterLast('/')
+        if (raw.isBlank()) return null
+        return sanitizeFileName(
+            runCatching { URLDecoder.decode(raw.replace("+", "%2B"), StandardCharsets.UTF_8.name()) }.getOrDefault(raw)
+        )
+    }
+
+    /** Whether the name ends in an extension this app knows, so ".php" or an id is not one. */
+    fun hasKnownType(name: String): Boolean =
+        name.substringAfterLast('.', "").lowercase(Locale.US).let { it == "torrent" || knownExtensions.any { known -> it in known } }
+
+    private val knownExtensions = listOf(
+        programExtensions, compressedExtensions, documentExtensions, audioExtensions, videoExtensions, imageExtensions
+    )
+
+    private val nameKeys = setOf("name", "filename", "file_name", "file", "fn")
+    private val dispositionKeys = setOf("response-content-disposition", "content-disposition", "rscd")
+
+    /** A file name given in the address's query, if one of the usual keys holds one. */
+    private fun queryName(url: String): String? = url.substringBefore('#').substringAfter('?', "").split('&').firstNotNullOfOrNull { pair ->
+        val key = pair.substringBefore('=').lowercase(Locale.US)
+        if (key !in nameKeys && key !in dispositionKeys) return@firstNotNullOfOrNull null
+        val value = runCatching { URLDecoder.decode(pair.substringAfter('=', ""), StandardCharsets.UTF_8.name()) }.getOrDefault("")
+        val name = if (key in dispositionKeys) dispositionName(value) else value.substringBefore('?').substringAfterLast('/')
+        name?.takeIf { hasKnownType(it) }
     }
 
     /**

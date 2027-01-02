@@ -2,6 +2,7 @@ package com.downloadhub.app.ui.expressive.model
 
 import com.downloadhub.app.data.local.DownloadEntity
 import com.downloadhub.app.data.model.DownloadSource
+import com.downloadhub.app.data.model.DownloadStatus
 import com.downloadhub.app.download.LinkParser
 
 /** What the add sheet makes of what was typed or pasted, before anything is queued. */
@@ -62,4 +63,17 @@ fun checkLink(raw: String, existing: List<DownloadEntity>, batchSize: Int, batch
         DownloadSource.TORRENT -> LinkCheck.Torrent(isMagnet = lower.startsWith("magnet:"))
         DownloadSource.HTTP -> LinkCheck.Http
     }
+}
+
+/**
+ * The one failed download [link] is a fresh address for: its own link expired and the file's
+ * name is the same. Nothing when the name says little or several match.
+ */
+fun expiredTwin(link: String, existing: List<DownloadEntity>): DownloadEntity? {
+    if (LinkParser.sourceFor(link) != DownloadSource.HTTP || !com.downloadhub.core.LinkParser.looksLikeDownload(link)) return null
+    val name = LinkParser.fileNameFrom(link)
+    return existing.filter {
+        it.status == DownloadStatus.FAILED && it.source == DownloadSource.HTTP && it.fileName == name && it.url != link &&
+            com.downloadhub.core.LinkRefresh.looksExpired(it.errorMessage)
+    }.singleOrNull()
 }

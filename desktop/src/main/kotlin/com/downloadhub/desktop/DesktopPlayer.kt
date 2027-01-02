@@ -100,7 +100,7 @@ object DesktopPlayer {
     @Volatile
     private var session: Session? = null
 
-    internal val ffmpeg: File get() = File(AppPaths.toolsDir, "ffmpeg.exe")
+    internal val ffmpeg: File get() = YtDlpTools().ffmpeg
 
     fun play(queue: List<File>, index: Int) {
         _state.update { it.copy(queue = queue, index = index, error = null, durationMillis = 0L) }
@@ -245,9 +245,9 @@ object DesktopPlayer {
 
     /** VLC, or mpv on the PATH; null when neither is installed. */
     fun externalPlayer(): File? =
-        listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"))
+        Os.onPath("vlc").takeIf { !Os.windows } ?: listOfNotNull(System.getenv("ProgramFiles"), System.getenv("ProgramFiles(x86)"))
             .map { File(it, "VideoLAN/VLC/vlc.exe") }.firstOrNull { it.isFile }
-            ?: System.getenv("PATH").orEmpty().split(File.pathSeparator).map { File(it, "mpv.exe") }.firstOrNull { it.isFile }
+            ?: Os.onPath("mpv")
 
     /** Opens a live stream in VLC or mpv; false when neither is installed to play it. */
     /** Opens a stream, with the user agent and referrer its broadcaster asks for, if any. */

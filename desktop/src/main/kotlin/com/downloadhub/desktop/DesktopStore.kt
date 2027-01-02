@@ -44,8 +44,7 @@ internal fun appFolder(
  */
 object AppPaths {
     val home: File by lazy {
-        val base = System.getProperty("user.home") ?: "."
-        appFolder(File(base, "AppData" + File.separator + "Roaming"), "settings.json").apply { mkdirs() }
+        appFolder(Os.dataHome(), "settings.json").apply { mkdirs() }
     }
 
     val settingsFile: File get() = File(home, "settings.json")
@@ -574,7 +573,7 @@ data class QueuedDownload(
         get() = when (source) {
             DownloadSource.TORRENT -> listOf(cacheKey)
             DownloadSource.YOUTUBE -> listOf("yt-$id")
-            DownloadSource.HTTP -> listOf("part-$id", "part-$id.segments", "part-$id.segments.tmp")
+            DownloadSource.HTTP -> listOf("part-$id", "part-$id.segments", "part-$id.segments.tmp", "part-$id.sources")
         }
 }
 

@@ -123,6 +123,36 @@ object BrowserRules {
         return (bookmarks + history).filter { it.first.contains(q, true) || it.second.contains(q, true) }
             .distinctBy { it.first }.take(limit)
     }
+
+    /** Where each engine lists what a half-typed search may become, all in the same OpenSearch form. */
+    private val SUGGESTERS = mapOf(
+        "DuckDuckGo" to "https://duckduckgo.com/ac/?type=list&q=",
+        "Google" to "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=",
+        "Bing" to "https://www.bing.com/osjson.aspx?query=",
+        "Brave" to "https://search.brave.com/api/suggest?q="
+    )
+
+    /** The address to ask, or null when [typed] is too short or an address, which is nobody else's business. */
+    internal fun suggestUrl(typed: String, engine: String): String? {
+        val q = typed.trim()
+        if (q.length < 2 || q.length > 100 || "://" in q || !Browsing.addressToUrl(q).startsWith(Browsing.DEFAULT_SEARCH)) return null
+        return SUGGESTERS[engine]?.let { it + java.net.URLEncoder.encode(q, "UTF-8") }
+    }
+
+    /** `["typed",["one","two"],...]` without the typed text itself. */
+    internal fun parseSuggestions(json: String, typed: String, limit: Int): List<String> =
+        parseJson(json).array("1").mapNotNull { (it as? JsonValue.Str)?.value?.trim() }
+            .filter { it.isNotEmpty() && !it.equals(typed.trim(), true) }.distinct().take(limit)
+
+    /** What the search engine suggests for [typed]; nothing when it cannot be reached. */
+    suspend fun searchSuggestions(typed: String, engine: String, limit: Int = 6): List<String> {
+        val url = suggestUrl(typed, engine) ?: return emptyList()
+        return try {
+            parseSuggestions(fetchText(url, connectTimeoutMillis = 4_000, readTimeoutMillis = 4_000), typed, limit)
+        } catch (e: java.io.IOException) {
+            emptyList()
+        }
+    }
 }
 
 /** The browser's settings; the same on the phone and the PC. */
@@ -147,7 +177,9 @@ data class BrowserPrefs(
     val httpsFirst: Boolean = true,
     val blocklistUrls: String = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
     /** The row of bookmarks under the address bar (PC). */
-    val bookmarksBar: Boolean = true
+    val bookmarksBar: Boolean = true,
+    /** Send what is typed to the search engine for suggestions; never in incognito. */
+    val suggestSearches: Boolean = true
 )
 
 /** A visited or saved page. */

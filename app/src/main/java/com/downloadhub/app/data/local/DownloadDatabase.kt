@@ -10,7 +10,7 @@ import com.downloadhub.app.data.model.DownloadStatus
 
 @Database(
     entities = [DownloadEntity::class],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 @TypeConverters(DownloadConverters::class)
@@ -119,6 +119,13 @@ abstract class DownloadDatabase : RoomDatabase() {
             }
         }
 
+        /** Tags, none for everything already in the list. */
+        val MIGRATION_9_10 = object : androidx.room.migration.Migration(9, 10) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN tags TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         val ALL: Array<androidx.room.migration.Migration> = arrayOf(
             MIGRATION_1_2,
             MIGRATION_2_3,
@@ -127,7 +134,8 @@ abstract class DownloadDatabase : RoomDatabase() {
             MIGRATION_5_6,
             MIGRATION_6_7,
             MIGRATION_7_8,
-            MIGRATION_8_9
+            MIGRATION_8_9,
+            MIGRATION_9_10
         )
     }
 }

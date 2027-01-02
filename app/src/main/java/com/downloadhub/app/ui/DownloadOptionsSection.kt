@@ -40,6 +40,28 @@ internal fun QueueChips(current: String, queues: List<AppQueue>, onMove: (String
     }
 }
 
+/** The words a download is filed under. Searching the list for one finds it. */
+@Composable
+internal fun TagsSection(item: DownloadEntity, onSave: (String) -> Unit) {
+    var open by remember(item.id) { mutableStateOf(false) }
+    if (!open) {
+        TextButton(onClick = { open = true }) { Text(if (item.tags.isEmpty()) "Add tags..." else "Tags: ${item.tags}") }
+        return
+    }
+    var tags by remember { mutableStateOf(item.tags) }
+    fun save() { onSave(tags); open = false }
+    OutlinedTextField(
+        value = tags,
+        onValueChange = { tags = it },
+        label = { Text("Tags, separated by commas") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+        modifier = Modifier.fillMaxWidth()
+    )
+    OutlinedButton(onClick = { save() }) { Text("Save tags") }
+}
+
 /**
  * Headers, cookies and a login for an ordinary link: what a site that only serves its own
  * signed-in visitors needs. Folded away until asked for, because almost no link needs it.

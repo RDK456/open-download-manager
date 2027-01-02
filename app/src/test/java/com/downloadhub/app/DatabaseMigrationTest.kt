@@ -75,7 +75,7 @@ class DatabaseMigrationTest {
         val columns = listOf(
             "priorityRank", "speedLimitBytesPerSecond", "startAfterEpochMillis",
             "shareRatioLimit", "seedTimeLimitMinutes", "seedingSinceEpochMillis",
-            "seedingStoppedAtEpochMillis"
+            "seedingStoppedAtEpochMillis", "tags"
         )
         columns.forEach { column ->
             assertTrue(
@@ -98,7 +98,7 @@ class DatabaseMigrationTest {
         listOf(
             "retryCount", "priorityRank", "speedLimitBytesPerSecond", "startAfterEpochMillis",
             "shareRatioLimit", "seedTimeLimitMinutes", "seedingSinceEpochMillis",
-            "seedingStoppedAtEpochMillis"
+            "seedingStoppedAtEpochMillis", "tags"
         ).forEach { column ->
             val notNull = Regex("""val $column\s*:\s*\w+(?!\?)""").containsMatchIn(entitySource)
             if (!notNull) return@forEach

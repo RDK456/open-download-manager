@@ -262,6 +262,7 @@ private fun BrowserHelpDialog(
  * is returned rather than assumed - a button that silently does nothing looks broken.
  */
 internal fun revealFolder(folder: File): Boolean = runCatching {
+    if (!Os.windows) return@runCatching Os.xdgOpen(folder)
     val explorer = File("C:/Windows/explorer.exe")
     if (explorer.isFile) {
         ProcessBuilder(explorer.absolutePath, folder.absolutePath)

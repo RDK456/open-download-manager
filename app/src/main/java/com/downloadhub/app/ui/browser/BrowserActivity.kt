@@ -136,6 +136,30 @@ internal class Tab {
     var blockedCount by mutableIntStateOf(0)
     var usedAt = 0L
 
+    /** The toolbar is out of the way because the page is being read downwards. */
+    var barHidden by mutableStateOf(false)
+    private var barMovedAt = 0L
+    private var pulled = 0
+
+    /** Hides the toolbar on the way down a long page and brings it back on the way up. */
+    fun scrolled(view: WebView, from: Int, to: Int) {
+        val now = android.os.SystemClock.uptimeMillis()
+        // Moving the toolbar resizes the page, which scrolls it a little by itself.
+        if (now - barMovedAt < 400) return
+        val step = to - from
+        pulled = if (pulled > 0 == step > 0) pulled + step else step
+        val slack = 24 * view.resources.displayMetrics.density
+        @Suppress("DEPRECATION")
+        val spare = view.contentHeight * view.scale - view.height
+        val next = when {
+            to <= 0 || pulled < -slack -> false
+            // A page that only just scrolls would fit once the toolbar went, with no way to bring it back.
+            pulled > slack && spare > view.height / 2 -> !view.context.getSystemService(android.view.accessibility.AccessibilityManager::class.java).isTouchExplorationEnabled
+            else -> barHidden
+        }
+        if (next != barHidden) { barHidden = next; barMovedAt = now; pulled = 0 }
+    }
+
     /** The page's own picture (og:image), used as the poster for its streams. */
     var poster by mutableStateOf<String?>(null)
 
@@ -794,6 +818,7 @@ open class BrowserActivity : ComponentActivity() {
             }
         }
         applySettings(web, tab)
+        web.setOnScrollChangeListener { _, _, y, _, oldY -> tab.scrolled(web, oldY, y) }
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val target = request.url.toString()
@@ -851,6 +876,7 @@ open class BrowserActivity : ComponentActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 tab.url = blankless(url)
+                tab.barHidden = false
                 tab.pageHost = Uri.parse(url).host.orEmpty()
                 tab.found.clear()
                 tab.children.clear()

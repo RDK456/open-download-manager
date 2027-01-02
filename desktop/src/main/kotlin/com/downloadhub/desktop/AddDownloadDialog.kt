@@ -134,6 +134,8 @@ fun NewDownloadDialog(
         val pending = PendingDownload.forLink(link)
         if (pending == null) {
             problem = "That is not a link, a magnet or a file on this computer."
+        } else if (com.downloadhub.core.Telegram.isAccountPost(pending.link)) {
+            onSubmit(pending)
         } else if (!pending.isTorrent && !com.downloadhub.core.Metalink.looksLike(pending.link) && LinkParser.sourceFor(pending.link) == com.downloadhub.core.DownloadSource.HTTP) {
             checking = true
             scope.launch {
@@ -163,7 +165,13 @@ fun NewDownloadDialog(
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = link,
-                    onValueChange = { link = it; problem = null },
+                    onValueChange = {
+                        val pasted = com.downloadhub.core.looksPasted(link, it)
+                        link = it
+                        problem = null
+                        // A pasted Telegram post is one file: it starts at once.
+                        if (pasted && com.downloadhub.core.Telegram.isAccountPost(it)) next()
+                    },
                     label = { Text("Link or magnet - or several links, or a range like file[01-20].jpg") },
                     maxLines = 5,
                     modifier = Modifier.fillMaxWidth().focusRequester(linkFocus).onEnter(link.isNotBlank()) { next() }

@@ -42,6 +42,20 @@ class WebLinksTest {
         assertTrue(Metalink.parse("<html>nope").isEmpty())
     }
 
+    @Test fun metalinkChecksumsAreKept() {
+        fun file(inner: String) = Metalink.parse("""<metalink xmlns="urn:ietf:params:xml:ns:metalink"><file name="a"><url>http://a.test/a</url>$inner</file></metalink>""").single().sources
+        val parts = file("""<hash type="sha-256">FF</hash><pieces length="4" type="sha-1"><hash>AA</hash><hash>bb</hash></pieces>""")
+        assertEquals(FileSources(listOf("http://a.test/a"), "SHA-1", 4, listOf("aa", "bb")), parts)
+        assertEquals(listOf("ff"), file("""<hash type="md5">00</hash><hash type="sha-256">FF</hash>""").hashes)
+        assertTrue(file("""<hash type="md5">00</hash>""").hashes.isEmpty())
+        val saved = java.io.File.createTempFile("odm", ".sources")
+        parts.write(saved)
+        assertEquals(parts, FileSources.read(saved))
+        saved.writeText("nonsense")
+        assertNull(FileSources.read(saved))
+        saved.delete()
+    }
+
     @Test fun metalinkLinksAreRecognised() {
         assertTrue(Metalink.looksLike("https://x.test/a.iso.meta4?mirror=1"))
         assertTrue(!Metalink.looksLike("https://x.test/a.iso"))

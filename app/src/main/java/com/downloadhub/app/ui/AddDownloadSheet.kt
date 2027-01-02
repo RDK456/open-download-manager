@@ -116,7 +116,9 @@ fun AddDownloadSheet(
     // opened generically, so the right options are offered immediately.
     val effectiveSource = remember(link, seed.source) {
         val trimmed = link.trim()
-        if (trimmed.isEmpty()) seed.source else LinkParser.sourceFor(trimmed)
+        if (trimmed.isEmpty()) seed.source
+        else if (com.downloadhub.core.Telegram.isAccountPost(trimmed)) DownloadSource.HTTP
+        else LinkParser.sourceFor(trimmed)
     }
     // More than one link (a list, or a [1-50] range) is a batch: no per-file options,
     // everything is queued as it comes.
@@ -145,6 +147,13 @@ fun AddDownloadSheet(
                 )
             }
         }
+    }
+    // A pasted Telegram post starts at once, after the sign-in if there is none yet.
+    fun edit(text: String) {
+        val pasted = com.downloadhub.core.looksPasted(link, text)
+        link = text
+        if (pasted && com.downloadhub.core.Telegram.isAccountPost(text))
+            onAdd(text.trim(), null, null, DownloadSource.HTTP, null, null, quality, audioFormat, null, null)
     }
     val goAction = androidx.compose.foundation.text.KeyboardActions(onGo = { submit() })
 
@@ -175,7 +184,7 @@ fun AddDownloadSheet(
             )
             OutlinedTextField(
                 value = link,
-                onValueChange = { link = it },
+                onValueChange = { edit(it) },
                 modifier = Modifier.fillMaxWidth(),
                 label = {
                     Text(if (effectiveSource == DownloadSource.TORRENT) "Magnet or .torrent URL" else "URL")
@@ -186,7 +195,7 @@ fun AddDownloadSheet(
                 keyboardActions = goAction,
                 trailingIcon = {
                     IconButton(onClick = {
-                        clipboard.getText()?.text?.let { link = it }
+                        clipboard.getText()?.text?.let { edit(it) }
                     }) {
                         Icon(Lucide.ClipboardPaste, contentDescription = "Paste link")
                     }

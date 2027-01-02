@@ -326,7 +326,15 @@ internal fun Suggestions(
     val history = remember { if (remembered) browser.store.history().map { it.url to it.title } else emptyList() }
     val clipboard = LocalClipboardManager.current
     val untouched = text.isEmpty() || text == tab.url
-    val found = if (untouched) history.take(8) else BrowserRules.suggest(text, bookmarks, history)
+    val online = browser.prefs.suggestSearches && !browser.incognito
+    val found = if (untouched) history.take(8) else BrowserRules.suggest(text, bookmarks, history, if (online) 3 else 5)
+    // The last answers stay up while the next ones load, so the list does not blink.
+    val searches by produceState(emptyList<String>(), text, online) {
+        value = if (!online || untouched) emptyList() else {
+            kotlinx.coroutines.delay(150)
+            BrowserRules.searchSuggestions(text, browser.prefs.searchEngine)
+        }
+    }
 
     @Composable
     fun row(lead: @Composable () -> Unit, title: String, under: String?, action: () -> Unit, trail: @Composable () -> Unit = {}) {
@@ -359,6 +367,12 @@ internal fun Suggestions(
             items(found) { (url, title) ->
                 row({ SiteIcon(browser, url, 24.dp) }, title.ifBlank { url }, url, { onGo(url) }) {
                     IconButton(onClick = { onFill(url) }) { Icon(Lucide.ArrowUpLeft, contentDescription = "Edit this address", modifier = Modifier.size(20.dp)) }
+                }
+            }
+            items(searches) { search ->
+                // Searched for even when it reads like an address, such as "node.js".
+                row({ glyph(Lucide.Search) }, search, null, { onGo(browser.store.searchUrl(browser.prefs) + android.net.Uri.encode(search)) }) {
+                    IconButton(onClick = { onFill(search) }) { Icon(Lucide.ArrowUpLeft, contentDescription = "Edit this search", modifier = Modifier.size(20.dp)) }
                 }
             }
         }

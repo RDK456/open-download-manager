@@ -73,6 +73,7 @@ fun DownloadDetailsSheet(
     // Which queue it is in, and what an ordinary link sends with its requests.
     queues: List<com.downloadhub.app.data.AppQueue> = emptyList(),
     onMoveToQueue: (String) -> Unit = {},
+    onSaveTags: (String) -> Unit = {},
     onSaveRequest: (com.downloadhub.core.HttpRequestOptions) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -134,6 +135,7 @@ fun DownloadDetailsSheet(
                 }
                 TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers)
             }
+            TagsSection(item, onSaveTags)
             if (item.status != DownloadStatus.COMPLETED) {
                 QueueChips(item.queueId, queues, onMoveToQueue)
             }

@@ -82,6 +82,12 @@ object Telegram {
     /** Whether a download of [link] goes through the account rather than the web. */
     fun handles(link: String): Boolean = signedIn && isPost(link)
 
+    /** A post this build can download once an account is signed in, whether or not one is. */
+    fun isAccountPost(link: String): Boolean = available && isPost(link)
+
+    /** A post whose download has to wait for the user to sign in. */
+    fun needsSignIn(link: String): Boolean = isAccountPost(link) && !signedIn
+
     @Synchronized
     fun start() {
         check(available) { "This build has no Telegram key" }
@@ -151,6 +157,8 @@ object Telegram {
         val until = System.currentTimeMillis() + 30_000
         while (current.value != State.Ready) {
             if (current.value != State.Starting || System.currentTimeMillis() > until) {
+                // Signed out from another device while the app was closed.
+                if (current.value != State.Starting) marker?.delete()
                 throw IOException("Sign in to Telegram first")
             }
             Thread.sleep(100)

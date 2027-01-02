@@ -9,9 +9,10 @@ import java.io.File
 object WhatsNew {
     /** Edit with each release: plain sentences, the change a person would notice. */
     val HIGHLIGHTS = listOf(
-        "Telegram: sign in to download post links and search your chats and channels.",
-        "Telegram has its own page: in the PC sidebar, and under Discover on the phone.",
-        "Phone browser: \"Best quality from this page\" now picks the video it found."
+        "Paste a Telegram post link and its file downloads; you are asked to sign in once if needed.",
+        "Phone and PC together: see the PC's downloads on the phone and copy files both ways over Wi-Fi.",
+        "Search finds words inside your finished text files, documents and e-books.",
+        "The browser suggests searches as you type, and downloads can be tagged on the phone too."
     )
 
     /** Whether to show the sheet now; records [current] either way, so it shows once. */

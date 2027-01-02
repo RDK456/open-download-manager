@@ -487,6 +487,13 @@ Open this app's Settings -> Check for updates to install this release.
     }
     if ($assets.Count -eq 0) { throw 'Nothing to publish: no assets were produced.' }
 
+    # The SHA-256 of every file, in the form `sha256sum -c` reads, so a download can be checked.
+    $sums = Join-Path ([System.IO.Path]::GetTempPath()) 'SHA256SUMS.txt'
+    [System.IO.File]::WriteAllText($sums, (($assets | ForEach-Object {
+        (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() + '  ' + [System.IO.Path]::GetFileName($_) + "`n"
+    }) -join ''))
+    $assets += $sums
+
     $releaseArgs = @('release', 'create', $tag) + $assets +
         @('--title', "Open Download Manager $newVersion") + $notesArgs
     if ($Draft) { $releaseArgs += '--draft' }

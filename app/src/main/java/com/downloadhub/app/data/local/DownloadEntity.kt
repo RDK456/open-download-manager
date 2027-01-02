@@ -91,5 +91,8 @@ data class DownloadEntity(
     val requestHeaders: String? = null,
     val cookies: String? = null,
     val username: String? = null,
-    val password: String? = null
+    val password: String? = null,
+    // --- added in version 10 --------------------------------------------------
+    /** Words it is filed under, as "a, b"; the list's search finds them. */
+    val tags: String = ""
 )

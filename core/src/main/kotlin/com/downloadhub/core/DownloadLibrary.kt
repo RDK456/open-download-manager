@@ -328,7 +328,9 @@ data class LibraryQuery(
     val kind: LibraryKind = LibraryKind.ALL,
     val sort: LibrarySort = LibrarySort.RECENT,
     /** Only this queue's downloads, when set. */
-    val queueId: String? = null
+    val queueId: String? = null,
+    /** Downloads whose file holds the searched words, from [FileText]. */
+    val inside: Set<String> = emptySet()
 ) {
     /**
      * Whether this query is scoped to torrents alone.
@@ -351,7 +353,8 @@ data class LibraryQuery(
             val needle = search.trim()
             if (!item.fileName.contains(needle, ignoreCase = true) &&
                 !item.url.contains(needle, ignoreCase = true) &&
-                !item.tags.contains(needle, ignoreCase = true)
+                !item.tags.contains(needle, ignoreCase = true) &&
+                item.id !in inside
             ) {
                 return false
             }
@@ -461,3 +464,7 @@ fun visible(items: List<DownloadItem>, query: LibraryQuery): List<DownloadItem> 
 
 /** The queue's progress as one percentage, and whether what it counts is paused. */
 data class TransferProgress(val percent: Int, val paused: Boolean)
+
+/** The words a download is filed under as they are stored: "a, b", no blanks, no repeats. */
+fun cleanTags(text: String): String =
+    text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }.joinToString(", ")

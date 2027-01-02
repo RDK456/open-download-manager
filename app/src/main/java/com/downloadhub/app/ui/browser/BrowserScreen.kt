@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -198,7 +199,9 @@ internal fun BrowserScreen(browser: BrowserActivity) {
     }
 
     Surface(Modifier.fillMaxSize()) {
-        Column(Modifier.safeDrawingPadding().imePadding()) {
+        val hidden = tab.barHidden && !editing && !finding
+        val slide by androidx.compose.animation.core.animateFloatAsState(if (hidden) 1f else 0f, androidx.compose.animation.core.tween(180), label = "toolbar")
+        ToolbarOver(slide, Modifier.safeDrawingPadding().imePadding(), bar = {
             fun stopTyping() { editing = false; focus.clearFocus() }
             Toolbar(
                 browser, tab, typed, { typed = it }, editing, address,
@@ -232,8 +235,9 @@ internal fun BrowserScreen(browser: BrowserActivity) {
                     IconButton(onClick = { finding = false; tab.web?.clearMatches() }) { Icon(Lucide.X, contentDescription = "Close find") }
                 }
             }
-
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+        }) {
+            fun stopTyping() { editing = false; focus.clearFocus() }
+            Box(Modifier.fillMaxSize()) {
                 tab.web?.let { web ->
                     key(web) {
                         AndroidView(
@@ -379,6 +383,29 @@ internal fun BrowserScreen(browser: BrowserActivity) {
             },
             confirmButton = { TextButton(onClick = { quality = null }) { Text("Cancel") } }
         )
+    }
+}
+
+/**
+ * The toolbar above the page, slid out of the way by [hidden] (0 to 1).
+ *
+ * The page is resized once, when the toolbar starts to leave or has fully arrived, and only
+ * moved in between: resizing a web page on every frame stutters.
+ */
+@Composable
+private fun ToolbarOver(hidden: Float, modifier: Modifier, bar: @Composable () -> Unit, page: @Composable () -> Unit) {
+    androidx.compose.ui.layout.Layout(
+        content = { Column { bar() }; Box { page() } },
+        modifier = modifier.fillMaxSize().clipToBounds()
+    ) { (top, body), space ->
+        val topPlaced = top.measure(space.copy(minHeight = 0))
+        val below = if (hidden == 0f) topPlaced.height else 0
+        val bodyPlaced = body.measure(space.copy(minHeight = space.maxHeight - below, maxHeight = space.maxHeight - below))
+        layout(space.maxWidth, space.maxHeight) {
+            val up = (topPlaced.height * hidden).toInt()
+            topPlaced.place(0, -up)
+            bodyPlaced.place(0, topPlaced.height - up)
+        }
     }
 }
 

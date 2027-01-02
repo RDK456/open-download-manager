@@ -20,7 +20,7 @@ class HttpDownloaderFaultTest {
     private class Result(val file: ByteArray?, val error: Throwable?)
 
     /** [answer] gets the request head and the socket to reply on. */
-    private fun fetch(connections: Int = 1, answer: (String, Socket) -> Unit): Result {
+    private fun fetch(connections: Int = 1, mirrors: List<String> = emptyList(), sources: FileSources? = null, answer: (String, Socket) -> Unit): Result {
         val dir = File.createTempFile("odm", "").apply { delete(); mkdirs() }
         var published: ByteArray? = null
         val store = object : DownloadStore {
@@ -56,7 +56,9 @@ class HttpDownloaderFaultTest {
                     }
                 }
             }
-            val item = DownloadItem(id = "f", url = "http://127.0.0.1:${server.localPort}/a.bin", fileName = "a.bin")
+            val item = DownloadItem(id = "f", url = "http://127.0.0.1:${server.localPort}/a.bin", fileName = "a.bin",
+                mirrors = mirrors.map { "http://127.0.0.1:${server.localPort}/$it" })
+            sources?.write(FileSources.fileFor(File(dir, "f")))
             val error = runCatching { runBlocking { HttpDownloader(store, area, policies, SpeedLimiter()).download(item) } }.exceptionOrNull()
             dir.deleteRecursively()
             return Result(published, error)
@@ -75,7 +77,7 @@ class HttpDownloaderFaultTest {
         it.groupValues[1].toInt() to (it.groupValues[2].toIntOrNull() ?: (body.size - 1))
     }
 
-    private fun Socket.serve(head: String, cut: Boolean = false) {
+    private fun Socket.serve(head: String, cut: Boolean = false, body: ByteArray = this@HttpDownloaderFaultTest.body) {
         val asked = range(head)
         val part = if (asked == null) body else body.copyOfRange(asked.first, asked.second + 1)
         val headers = if (asked == null) "" else "Content-Range: bytes ${asked.first}-${asked.second}/${body.size}\r\n"
@@ -114,6 +116,70 @@ class HttpDownloaderFaultTest {
         }
         assertArrayEquals(result.error?.toString(), body, result.file)
         assertTrue(refused.get() > 0)
+    }
+
+    private fun sums(part: Int = 1024 * 1024) = FileSources(emptyList(), "SHA-256", part.toLong(), body.toList().chunked(part).map { bytes ->
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()).joinToString("") { "%02x".format(it) }
+    })
+
+    private fun path(head: String) = head.substringAfter(" /").substringBefore(' ')
+
+    @Test
+    fun `a file is fetched from several addresses at once`() {
+        val from = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+        val result = fetch(connections = 4, mirrors = listOf("same", "other", "dead")) { head, socket ->
+            val who = path(head)
+            val (start, end) = range(head) ?: (0 to 0)
+            if (end - start > 100_000) from.getOrPut(who) { AtomicInteger() }.incrementAndGet()
+            when (who) {
+                "other" -> socket.serve(head, body = ByteArray(body.size) { 7 })
+                "dead" -> socket.send("404 Not Found", "", ByteArray(0))
+                else -> { if (end - start > 100_000) Thread.sleep(700); socket.serve(head) }
+            }
+        }
+        assertArrayEquals(result.error?.toString(), body, result.file)
+        assertTrue("only used ${from.keys}", from.containsKey("same") && from.containsKey("a.bin"))
+        assertNull("a different file was mixed in", from["other"])
+    }
+
+    @Test
+    fun `a mirror that stops half way does not fail the download`() {
+        val result = fetch(connections = 4, mirrors = listOf("same")) { head, socket ->
+            val (start, end) = range(head) ?: (0 to 0)
+            socket.serve(head, cut = path(head) == "same" && end - start > 100_000)
+        }
+        assertArrayEquals(result.error?.toString(), body, result.file)
+    }
+
+    @Test
+    fun `broken parts are fetched again from another address`() {
+        val bad = body.copyOf().also { it[3_000_000] = 99 }
+        listOf(1, 4).forEach { connections ->
+            val refetched = AtomicInteger()
+            val result = fetch(connections, mirrors = if (connections == 1) listOf("good") else emptyList(), sources = sums()) { head, socket ->
+                // The first answer for the spoilt part is wrong, as a bad cache would give it.
+                val (start, end) = range(head) ?: (0 to body.size - 1)
+                val spoilt = path(head) == "a.bin" && (connections == 1 || (3_000_000 in start..end && refetched.getAndIncrement() == 0))
+                socket.serve(head, body = if (spoilt) bad else body)
+            }
+            assertArrayEquals("$connections: ${result.error}", body, result.file)
+        }
+    }
+
+    @Test
+    fun `a file that cannot be repaired is never saved`() {
+        val bad = body.copyOf().also { it[10] = 99 }
+        val result = fetch(sources = sums()) { head, socket -> socket.serve(head, body = bad) }
+        assertNull(result.file)
+        // One checksum for the whole file: fetched again once, not once per address.
+        val sent = AtomicInteger()
+        val once = fetch(mirrors = listOf("b", "c", "d"), sources = sums(FileSources.WHOLE_FILE.coerceAtMost(body.size.toLong()).toInt())) { head, socket ->
+            sent.addAndGet((range(head) ?: (0 to body.size - 1)).let { it.second - it.first + 1 })
+            socket.serve(head, body = bad)
+        }
+        assertNull(once.file)
+        assertTrue("sent ${sent.get()}", sent.get() <= 2 * body.size + 1)
+        assertTrue(result.error?.message.orEmpty().contains("checksum"))
     }
 
     @Test

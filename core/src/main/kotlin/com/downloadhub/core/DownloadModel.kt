@@ -138,7 +138,9 @@ data class DownloadItem(
     /** Extra headers, cookies and a login, sent with every request for this file. */
     val request: HttpRequestOptions = HttpRequestOptions(),
     /** Words the person filed it under, comma separated; search finds them. */
-    val tags: String = ""
+    val tags: String = "",
+    /** Other addresses of the same file, used beside [url] when the download is split. */
+    val mirrors: List<String> = emptyList()
 ) {
 
     /**

@@ -86,6 +86,7 @@ class ExtensionInstaller(private val installDir: File = File(AppPaths.home, "bro
     /** Reveals the folder for a browser family in Explorer. */
     fun reveal(build: String = "chromium"): Boolean = runCatching {
         if (!installBuild(build)) return@runCatching false
+        if (!Os.windows) return@runCatching Os.xdgOpen(File(installDir, build))
         val explorer = File("C:/Windows/explorer.exe")
         if (explorer.isFile) {
             ProcessBuilder(explorer.absolutePath, File(installDir, build).absolutePath)

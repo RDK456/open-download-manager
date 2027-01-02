@@ -44,11 +44,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -287,6 +290,28 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
     val currentKind: StateFlow<LibraryKind> = kindFilter
     val searchQuery: StateFlow<String> = query
 
+    /** The search words and the downloads whose file holds them, a moment after the typing stops. */
+    private val searched: kotlinx.coroutines.flow.Flow<Pair<String, Set<String>>> = combine(
+        query.map { it.trim() }.distinctUntilChanged(),
+        allDownloads.map { list ->
+            list.filter { it.status == DownloadStatus.COMPLETED }.mapNotNull { item -> item.outputPath?.let { Triple(item.id, item.fileName to item.totalBytes, it) } }
+        }.distinctUntilChanged()
+    ) { needle, files -> needle to files }.transformLatest { (needle, files) ->
+        emit(needle.lowercase() to emptySet())
+        if (needle.length < com.downloadhub.core.FileText.MIN_LETTERS) return@transformLatest
+        delay(400)
+        val resolver = getApplication<android.app.Application>().contentResolver
+        val inside = files.filter { (_, about, path) ->
+            kotlinx.coroutines.yield()
+            if (path.startsWith("content:")) {
+                com.downloadhub.core.FileText.contains(about.first, about.second, needle) { resolver.openInputStream(android.net.Uri.parse(path))!! }
+            } else {
+                com.downloadhub.core.FileText.contains(java.io.File(path), needle)
+            }
+        }.map { it.first }.toSet()
+        if (inside.isNotEmpty()) emit(needle.lowercase() to inside)
+    }.flowOn(Dispatchers.IO)
+
     /**
      * The Downloads tab, narrowed to one kind of download.
      *
@@ -298,15 +323,14 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
      */
     val visibleDownloads: StateFlow<List<DownloadEntity>> = combine(
         allDownloads,
-        query,
+        searched,
         filter,
         categoryFilter,
         kindFilter
     ) { items, search, selectedFilter, selectedCategory, selectedKind ->
-        val normalized = search.trim().lowercase()
         items.filter { item ->
             selectedKind.matches(item.source.name) &&
-                matchesSearch(item, normalized) &&
+                matchesSearch(item, search) &&
                 matchesStatus(item, selectedFilter) &&
                 matchesCategory(item, selectedCategory)
         }
@@ -314,14 +338,13 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
 
     val visibleTorrents: StateFlow<List<DownloadEntity>> = combine(
         allDownloads,
-        query,
+        searched,
         filter,
         categoryFilter
     ) { items, search, selectedFilter, selectedCategory ->
-        val normalized = search.trim().lowercase()
         items.filter { item ->
             item.source == DownloadSource.TORRENT &&
-                matchesSearch(item, normalized) &&
+                matchesSearch(item, search) &&
                 matchesStatus(item, selectedFilter) &&
                 matchesCategory(item, selectedCategory)
         }
@@ -548,6 +571,10 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
      */
     fun addBatch(links: List<String>, startPaused: Boolean = false, queueId: String? = null) {
         if (links.isEmpty()) return
+        if (links.any(com.downloadhub.core.Telegram::needsSignIn)) {
+            _telegramSignIn.value = { addBatch(links, startPaused, queueId) }
+            return
+        }
         viewModelScope.launch {
             val queue = resolveQueue(queueId)
             val ids = links.mapNotNull { link ->
@@ -733,6 +760,20 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         }
     }
 
+    /** What to do again once the user has signed in to Telegram; the sign-in shows while it is set. */
+    private val _telegramSignIn = MutableStateFlow<(() -> Unit)?>(null)
+    val telegramSignIn: StateFlow<(() -> Unit)?> = _telegramSignIn.asStateFlow()
+
+    fun telegramSignedIn() {
+        val waiting = _telegramSignIn.value
+        _telegramSignIn.value = null
+        waiting?.invoke()
+    }
+
+    fun dismissTelegramSignIn() {
+        _telegramSignIn.value = null
+    }
+
     fun addLink(
         rawLink: String,
         fileName: String? = null,
@@ -753,17 +794,36 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         /** Add it but do not start it: it waits in the list, paused, until resumed. */
         startPaused: Boolean = false,
         /** Which queue it joins; null is the main one. */
-        queueId: String? = null
+        queueId: String? = null,
+        /** The file's other addresses and checksums, from a metalink. */
+        sources: com.downloadhub.core.FileSources? = null,
+        /** Headers and login for this one; otherwise those typed in the add sheet. */
+        options: com.downloadhub.core.HttpRequestOptions? = null
     ) {
         viewModelScope.launch {
             // Before the page check below: a GitHub or Hugging Face file page is the file, not a page to browse.
             val link = com.downloadhub.core.PageLinks.direct(LinkParser.extractFirstLink(rawLink) ?: rawLink.trim())
+            if (com.downloadhub.core.Telegram.isAccountPost(link) && fileName == null) {
+                val post = if (com.downloadhub.core.Telegram.signedIn) {
+                    _events.emit(DownloadEvent.Message("Reading the Telegram post"))
+                    withContext(Dispatchers.IO) { runCatching { com.downloadhub.core.Telegram.file(link) } }
+                } else null
+                // Asked after the read as well: the account may have been signed out from another device.
+                if (com.downloadhub.core.Telegram.needsSignIn(link)) {
+                    _telegramSignIn.value = { addLink(rawLink, null, category, DownloadSource.HTTP, userAgent, contentDisposition, quality, audioFormat, startPaused = startPaused, queueId = queueId) }
+                    return@launch
+                }
+                val found = post?.getOrNull()
+                if (found == null) _events.emit(DownloadEvent.Message(post?.exceptionOrNull()?.message ?: "Could not read that Telegram post"))
+                else addLink(link, found.name, category, DownloadSource.HTTP, userAgent, contentDisposition, quality, audioFormat, startPaused = startPaused, queueId = queueId)
+                return@launch
+            }
             if (com.downloadhub.core.Metalink.looksLike(link)) {
                 closeEditor()
                 val entries = kotlinx.coroutines.withContext(Dispatchers.IO) {
                     com.downloadhub.core.Metalink.fetch(link, settings.currentAdvanced().proxy.toProxy()).map { entry ->
                         // The phone keeps one address per row, so take the first mirror that answers.
-                        entry.name to (entry.urls.firstOrNull { url ->
+                        entry to (entry.urls.firstOrNull { url ->
                             runCatching {
                                 val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                                 c.requestMethod = "HEAD"
@@ -775,7 +835,7 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
                     }
                 }
                 if (entries.isEmpty()) _events.emit(DownloadEvent.Message("That metalink file has no download links in it"))
-                entries.forEach { (name, url) -> addLink(url, fileName = name) }
+                entries.forEach { (entry, url) -> addLink(url, fileName = entry.name, sources = entry.sources) }
                 return@launch
             }
             val detectedSource = LinkParser.sourceFor(link)
@@ -857,9 +917,12 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
             runCatching { repository.create(request) }
                 .onSuccess {
                     closeEditor()
+                    sources?.let { known ->
+                        withContext(Dispatchers.IO) { known.write(com.downloadhub.core.FileSources.fileFor(app.container.storage.workFile(it.id))) }
+                    }
                     // Saved before the service is started, so the very first request
                     // already carries the headers, cookies and login.
-                    pendingRequest?.let { options ->
+                    (options ?: pendingRequest)?.let { options ->
                         app.container.database.downloadDao().updateRequest(
                             it.id,
                             com.downloadhub.core.HttpRequestOptions.formatHeaders(options.headers).ifBlank { null },
@@ -869,7 +932,7 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
                             System.currentTimeMillis()
                         )
                     }
-                    pendingRequest = null
+                    if (options == null) pendingRequest = null
                     // The queue is set before anything starts, so the first run already obeys it.
                     val queue = resolveQueue(queueId)
                     if (queue != null) {
@@ -1291,6 +1354,12 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         }
     }
 
+    fun setTags(itemId: String, tags: String) {
+        viewModelScope.launch {
+            app.container.database.downloadDao().updateTags(itemId, com.downloadhub.core.cleanTags(tags), System.currentTimeMillis())
+        }
+    }
+
     fun setItemRequest(itemId: String, request: com.downloadhub.core.HttpRequestOptions) {
         viewModelScope.launch {
             app.container.database.downloadDao().updateRequest(
@@ -1707,10 +1776,14 @@ class DownloadViewModel(application: Application, private val saved: androidx.li
         )
 }
 
-private fun matchesSearch(item: DownloadEntity, normalized: String): Boolean =
-    normalized.isBlank() ||
+private fun matchesSearch(item: DownloadEntity, search: Pair<String, Set<String>>): Boolean {
+    val (normalized, inside) = search
+    return normalized.isBlank() ||
         item.fileName.lowercase().contains(normalized) ||
-        item.url.lowercase().contains(normalized)
+        item.url.lowercase().contains(normalized) ||
+        item.tags.lowercase().contains(normalized) ||
+        item.id in inside
+}
 
 private fun matchesStatus(item: DownloadEntity, filter: DownloadFilter): Boolean = when (filter) {
     DownloadFilter.ALL -> true

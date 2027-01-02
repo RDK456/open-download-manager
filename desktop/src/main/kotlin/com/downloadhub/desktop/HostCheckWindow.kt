@@ -51,7 +51,7 @@ internal object ChromiumRuntime {
     suspend fun start() {
         if (started) return
         started = true
-        val base = File(System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"))
+        val base = System.getenv("LOCALAPPDATA")?.let(::File) ?: Os.dataHome()
         val root = File(appFolder(base, "chromium"), "chromium")
         KCEF.init(
             builder = {
@@ -65,7 +65,7 @@ internal object ChromiumRuntime {
                 val bundle = File(root, "bundle")
                 settings {
                     cachePath = File(root, "cache").absolutePath
-                    browserSubProcessPath = File(bundle, "jcef_helper.exe").absolutePath
+                    browserSubProcessPath = File(bundle, Os.program("jcef_helper")).absolutePath
                     resourcesDirPath = bundle.absolutePath
                     localesDirPath = File(bundle, "locales").absolutePath
                 }

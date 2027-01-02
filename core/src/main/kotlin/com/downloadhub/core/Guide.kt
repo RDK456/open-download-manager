@@ -71,12 +71,12 @@ object Guide {
             "link", "Dead links and mirrors", "A download that cannot fail quietly.",
             phone = listOf(
                 "If a link is dead, ODM can fetch the Internet Archive's saved copy (Advanced).",
-                "A .metalink file lists several mirrors; ODM uses the first one that answers.",
+                "A .metalink file lists several mirrors; ODM downloads from several at once and repairs parts that arrive broken.",
                 "Download-failed rows have a retry button."
             ),
             pc = listOf(
                 "If a link is dead, ODM can fetch the Internet Archive's saved copy (Settings).",
-                "A .metalink file lists several mirrors; ODM falls back to the next one.",
+                "A .metalink file lists several mirrors; ODM downloads from several at once and repairs parts that arrive broken.",
                 "Right-click: Replace link or Add mirror."
             )
         ),
@@ -98,17 +98,20 @@ object Guide {
             phone = listOf(
                 "Finished files go to a folder by type (Videos, Programs, Music...).",
                 "Advanced > Your categories: choose which extensions go where.",
-                "Use the search box on the Downloads tab to find by name or link."
+                "Open a download's details > Add tags to file it under your own words.",
+                "Search the Downloads tab by name, link or tag, or by words inside finished text files, documents and e-books."
             ),
             pc = listOf(
                 "Finished files go to a folder by type; the sidebar filters by category.",
-                "Right-click > Tags to file a download under your own words; search finds them.",
+                "Right-click > Tags to file a download under your own words.",
+                "Search by name, link or tag, or by words inside finished text files, documents and e-books.",
                 "Press Ctrl+K for the command palette; it also finds duplicate downloads."
             )
         ),
         GuideSection(
             "browser", "Built-in browser", "Download from any page.",
             phone = listOf(
+                "Type in the address bar for search suggestions; the toolbar steps aside while you read.",
                 "Open the Browser tab and visit a page; the menu lists Files on this page, with a quality choice for video.",
                 "Menu > Save page for offline keeps the page in Downloads/ODM/Pages as one file.",
                 "Tabs, private tabs, bookmarks, history, find in page, print or save as PDF, add to Home screen.",
@@ -136,13 +139,13 @@ object Guide {
         GuideSection(
             "link", "Telegram", "Download from your own Telegram account.",
             phone = listOf(
-                "Discover, Telegram, Sign in: type your number, then the code Telegram sends you.",
-                "Paste a link to a post (t.me/channel/19) to download its file.",
+                "Paste a link to a post (t.me/channel/19) with the Add sheet's paste button: its file starts downloading.",
+                "The first time, sign in with your number and the code Telegram sends you; the download then starts by itself.",
                 "Search then also looks in your chats and in public channels whose name matches."
             ),
             pc = listOf(
-                "Telegram in the sidebar, Sign in: scan the QR code with your phone, or use your number.",
-                "Paste a link to a post (t.me/channel/19) to download its file.",
+                "Press Ctrl+V with a link to a post (t.me/channel/19): its file starts downloading.",
+                "The first time, sign in by scanning the QR code or with your number; the download then starts by itself.",
                 "Search then also looks in your chats and in public channels whose name matches."
             )
         ),
@@ -187,15 +190,17 @@ object Guide {
             )
         ),
         GuideSection(
-            "phone", "Phone and PC together", "Hand a link to the other device.",
+            "phone", "Phone and PC together", "See the other device's downloads and copy files over Wi-Fi.",
             phone = listOf(
-                "Advanced: enter your PC's address and PIN (shown in the PC app's Settings).",
-                "Open a download's details and tap Send to PC.",
+                "Settings > Your PC: enter the address and PIN shown in the PC app's Settings.",
+                "You then see the PC's downloads, pause or resume them, and Get copies a finished file to the phone.",
+                "In a download's details, Send link to PC or Copy file to PC.",
                 "Advanced > Wake-on-LAN: host | MAC wakes your PC before a download from it."
             ),
             pc = listOf(
-                "Settings > Phone remote: turn it on and note the address and PIN.",
-                "Links sent from the phone arrive in the PC's list.",
+                "Settings > Control from your phone: turn it on and note the address and PIN.",
+                "Links and files sent from the phone arrive in the PC's list.",
+                "No app on the phone? Open the address in any browser on the same Wi-Fi.",
                 "Settings > Wake-on-LAN wakes another machine before a download from it."
             )
         )

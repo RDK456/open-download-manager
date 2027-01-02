@@ -40,7 +40,7 @@ fun ExtraActions(url: String, outputPath: String?, finished: Boolean) {
     val apk = if (finished && file != null && file.extension.equals("apk", true)) remember(file) { apkSummary(context, file) } else null
 
     Column(Modifier.fillMaxWidth()) {
-        Row {
+        androidx.compose.foundation.layout.FlowRow {
             if (sendable) {
                 TextButton(onClick = {
                     note = "Sending…"
@@ -48,9 +48,16 @@ fun ExtraActions(url: String, outputPath: String?, finished: Boolean) {
                         val settings = (context.applicationContext as DownloadHubApplication).container.settings.currentAdvanced()
                         note = withContext(Dispatchers.IO) { com.downloadhub.core.RemoteClient.send(settings.pcAddress, settings.pcPin, url) } ?: "Sent to the PC."
                     }
-                }) { Text("Send to PC") }
+                }) { Text("Send link to PC") }
             }
             if (finished && outputPath != null && (file != null || outputPath.startsWith("content:"))) {
+                TextButton(onClick = {
+                    note = "Sending the file. Keep this open."
+                    scope.launch {
+                        val settings = (context.applicationContext as DownloadHubApplication).container.settings.currentAdvanced()
+                        note = withContext(Dispatchers.IO) { copyToPc(context, outputPath, settings.pcAddress, settings.pcPin) { percent -> note = "Sending the file: $percent%. Keep this open." } } ?: "The file is on the PC."
+                    }
+                }) { Text("Copy file to PC") }
                 TextButton(onClick = {
                     note = "Asking VirusTotal…"
                     scope.launch {
@@ -67,6 +74,19 @@ fun ExtraActions(url: String, outputPath: String?, finished: Boolean) {
         apk?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
+}
+
+/** Null when the file arrived, else why not. */
+private fun copyToPc(context: Context, path: String, address: String, pin: String, progress: (Long) -> Unit): String? {
+    if (address.isBlank() || pin.isBlank()) return "Connect to the PC first: Settings, Your PC."
+    return runCatching {
+        val file = if (path.startsWith("content:")) androidx.documentfile.provider.DocumentFile.fromSingleUri(context, Uri.parse(path))!! else androidx.documentfile.provider.DocumentFile.fromFile(File(path))
+        val size = file.length()
+        if (!file.isFile || size <= 0) return "Only a single file can be copied."
+        context.contentResolver.openInputStream(file.uri)!!.use { input ->
+            com.downloadhub.core.RemoteClient.sendFile(address, pin, file.name ?: "file", size, input) { progress(it * 100 / size) }
+        }
+    }.getOrElse { "Could not read the file." }
 }
 
 private fun vtVerdict(context: Context, path: String, key: String): String = runCatching {

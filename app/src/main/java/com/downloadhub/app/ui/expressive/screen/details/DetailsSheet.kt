@@ -51,6 +51,7 @@ import com.downloadhub.app.data.model.DownloadStatus
 import com.downloadhub.app.download.DownloadService
 import com.downloadhub.app.ui.QueueChips
 import com.downloadhub.app.ui.RequestSection
+import com.downloadhub.app.ui.TagsSection
 import com.downloadhub.app.ui.TorrentContentView
 import com.downloadhub.app.ui.TorrentExtras
 import com.downloadhub.app.ui.expressive.component.FileNameText
@@ -97,6 +98,7 @@ fun DetailsSheet(
     onAddTrackers: (List<String>) -> Unit,
     queues: List<AppQueue>,
     onMoveToQueue: (String) -> Unit,
+    onSaveTags: (String) -> Unit,
     onSaveRequest: (HttpRequestOptions) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -111,7 +113,7 @@ fun DetailsSheet(
         DetailsBody(
             item, conditions, onPause, onResume, onRetry, onOpen, onOpenWith, onShare,
             trackersOf, peersOf, contentOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers,
-            queues, onMoveToQueue, onSaveRequest, onAskDelete = { confirmDelete = true }
+            queues, onMoveToQueue, onSaveTags, onSaveRequest, onAskDelete = { confirmDelete = true }
         )
     }
 
@@ -151,6 +153,7 @@ fun DetailsBody(
     onAddTrackers: (List<String>) -> Unit,
     queues: List<AppQueue>,
     onMoveToQueue: (String) -> Unit,
+    onSaveTags: (String) -> Unit,
     onSaveRequest: (HttpRequestOptions) -> Unit,
     onAskDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -253,6 +256,7 @@ fun DetailsBody(
             }
             TorrentExtras(item.id, contentOf, trackersOf, peersOf, onFilesWanted, onForceRecheck, onForceReannounce, onAddTrackers)
         }
+        TagsSection(item, onSaveTags)
         if (!finished) QueueChips(item.queueId, queues, onMoveToQueue)
         if (item.source == DownloadSource.HTTP && !finished) RequestSection(item, onSaveRequest)
 

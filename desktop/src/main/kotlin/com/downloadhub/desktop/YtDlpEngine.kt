@@ -26,8 +26,9 @@ import java.util.concurrent.TimeUnit
  */
 class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
 
-    val ytDlp: File get() = File(installDir, "yt-dlp.exe")
-    val ffmpeg: File get() = File(installDir, "ffmpeg.exe")
+    val ytDlp: File get() = File(installDir, Os.program("yt-dlp"))
+    /** Bundled on Windows; on Linux the one the system already has. */
+    val ffmpeg: File get() = Os.onPath("ffmpeg").takeIf { !Os.windows } ?: File(installDir, Os.program("ffmpeg"))
 
     val available: Boolean get() = ytDlp.isFile && ytDlp.length() > 0
 
@@ -36,6 +37,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
 
     /** yt-dlp needs ffprobe, beside ffmpeg, to cut a file. Fetched only when that is asked for. */
     fun ensureFfprobe(): Boolean {
+        if (!Os.windows) return Os.onPath("ffprobe") != null
         val probe = File(installDir, "ffprobe.exe")
         if (probe.isFile && probe.length() > 0) return true
         val archive = File(installDir, "ffprobe-download.zip")
@@ -49,7 +51,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         }
     }
 
-    val galleryDl: File get() = File(installDir, "gallery-dl.exe")
+    val galleryDl: File get() = File(installDir, Os.program("gallery-dl"))
 
     /** gallery-dl reads picture galleries; fetched from its makers the first time one is asked for. */
     @Synchronized
@@ -76,8 +78,8 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         // Both, and independently: one being present says nothing about the other, and
         // an install that returned early on yt-dlp would never unpack the ffmpeg it also
         // shipped.
-        if (!available) extractResource("lib/yt-dlp.exe", ytDlp)
-        if (!ffmpegReady) extractResource("lib/ffmpeg.exe", ffmpeg)
+        if (!available) extractResource("lib/${ytDlp.name}", ytDlp)
+        if (!ffmpegReady && Os.windows) extractResource("lib/ffmpeg.exe", ffmpeg)
         return available
     }
 
@@ -165,10 +167,10 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
     }.getOrNull()
 
     private fun fetchReleaseAsset(tag: String): Boolean = runCatching {
-        val pending = File(installDir, "yt-dlp.exe.new")
+        val pending = File(installDir, ytDlp.name + ".new")
         pending.delete()
         download(
-            "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/yt-dlp.exe",
+            "https://github.com/yt-dlp/yt-dlp/releases/download/$tag/${if (Os.windows) "yt-dlp.exe" else "yt-dlp_linux"}",
             pending
         )
         if (!pending.isFile || pending.length() < 1_000_000L) {
@@ -178,7 +180,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         // Windows will not rename over a running exe, and deleting first would leave
         // a gap. The old exe steps aside instead: if anything below fails, the backup
         // is still there for [promotePendingUpdate] to put back.
-        val backup = File(installDir, "yt-dlp.exe.bak")
+        val backup = File(installDir, ytDlp.name + ".bak")
         backup.delete()
         if (ytDlp.isFile && !ytDlp.renameTo(backup)) {
             pending.delete()
@@ -194,13 +196,13 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
     }.getOrDefault(false)
 
     private fun promotePendingUpdate() {
-        val pending = File(installDir, "yt-dlp.exe.new")
+        val pending = File(installDir, ytDlp.name + ".new")
         if (pending.isFile && pending.length() > 1_000_000L && !ytDlp.isFile) {
             runCatching { pending.renameTo(ytDlp) }
         } else {
             pending.delete()
         }
-        val backup = File(installDir, "yt-dlp.exe.bak")
+        val backup = File(installDir, ytDlp.name + ".bak")
         if (!ytDlp.isFile && backup.isFile && backup.length() > 1_000_000L) {
             runCatching { backup.renameTo(ytDlp) }
         }
@@ -243,6 +245,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
      * zip in-process avoids needing a tar or 7-Zip on the machine.
      */
     private fun fetchFfmpeg(): Boolean {
+        if (!Os.windows) return false
         installDir.mkdirs()
         val archive = File(installDir, "ffmpeg-download.zip")
         try {
@@ -317,6 +320,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
                 partial.outputStream().use { sink -> input.copyTo(sink) }
             }
         }
+        partial.setExecutable(true)
         if (!partial.isFile || partial.length() <= 0L) {
             partial.delete()
             throw IllegalStateException("Download of $url produced nothing")
@@ -335,6 +339,7 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         val partial = File(target.parentFile, target.name + ".part")
         partial.outputStream().use { sink -> stream.use { input -> input.copyTo(sink) } }
         stream.close()
+        partial.setExecutable(true)
         if (partial.length() <= 0L) {
             partial.delete()
             return false
@@ -363,8 +368,8 @@ class YtDlpTools(private val installDir: File = AppPaths.toolsDir) {
         const val FFMPEG_URL =
             "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 
-        const val GALLERY_DL_URL =
-            "https://github.com/gdl-org/builds/releases/latest/download/gallery-dl_windows.exe"
+        val GALLERY_DL_URL =
+            "https://github.com/gdl-org/builds/releases/latest/download/gallery-dl_" + if (Os.windows) "windows.exe" else "linux"
 
         /** Silence plus zero growth for this long means a wedged transfer. */
         const val STALL_MILLIS = 10L * 60L * 1000L
@@ -420,6 +425,12 @@ data class YtDlpResult(
 )
 
 /**
+ * YouTube hides some formats behind a script that yt-dlp needs a JavaScript engine to run. It uses
+ * deno by itself; these are the others it may use when one is on the PC or beside yt-dlp.exe.
+ */
+internal val JS_RUNTIMES = listOf("node", "bun", "quickjs").flatMap { listOf("--js-runtimes", it) }
+
+/**
  * Runs yt-dlp for YouTube downloads.
  *
  * Output goes to a fresh folder per job so the caller can publish the finished
@@ -442,7 +453,7 @@ class YtDlpEngine(
         if (command.firstOrNull() != tools.ytDlp.absolutePath) return command
         val extra = (if (chosen == null) emptyList() else listOf("--proxy", chosen)) +
             (if (url == null || !signIn) emptyList() else cookies())
-        return listOf(command.first()) + extra + command.drop(1)
+        return listOf(command.first()) + JS_RUNTIMES + extra + command.drop(1)
     }
 
 

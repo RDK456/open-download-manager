@@ -308,7 +308,8 @@ internal fun BrowserSettingsScreen(browser: BrowserActivity, back: () -> Unit) {
                 Choice(Lucide.Search, "Search engine", BrowserRules.SEARCH_ENGINES.keys.map { it to it }, p.searchEngine) { set(p.copy(searchEngine = it)) }
                 Toggle(Lucide.Star, "Often visited sites", "Tiles from your history", p.showFrequent) { set(p.copy(showFrequent = it)) }
                 Toggle(Lucide.Bookmark, "Bookmarks", "Your saved pages as tiles", p.showBookmarks) { set(p.copy(showBookmarks = it)) }
-                Toggle(Lucide.Lightbulb, "Suggestions", "Matches from history while you type", p.suggestFromHistory) { set(p.copy(suggestFromHistory = it)) }
+                Toggle(Lucide.Search, "Search suggestions", "Sends what you type to ${p.searchEngine}, never in incognito", p.suggestSearches) { set(p.copy(suggestSearches = it)) }
+                Toggle(Lucide.Lightbulb, "Suggest from history", "Matches from history while you type", p.suggestFromHistory) { set(p.copy(suggestFromHistory = it)) }
             }
 
             Section("Appearance") {

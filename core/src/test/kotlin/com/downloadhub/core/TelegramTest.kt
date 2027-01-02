@@ -27,4 +27,23 @@ class TelegramTest {
     fun signedOutLinksStayAsTheyWere() {
         assertFalse(Telegram.handles("https://t.me/channel/19"))
     }
+
+    @Test
+    fun aPostWaitsForTheSignInAndThenDoesNot() {
+        val dir = java.nio.file.Files.createTempDirectory("tg").toFile()
+        val post = "https://t.me/channel/19"
+        try {
+            assertFalse(Telegram.needsSignIn(post)) // a build without a key never asks
+            Telegram.configure(dir, 1, "x", "test", "1")
+            assertTrue(Telegram.needsSignIn(post))
+            assertFalse(Telegram.needsSignIn("https://t.me/channel"))
+            assertFalse(Telegram.needsSignIn("https://example.com/a.zip"))
+            java.io.File(dir, "signed-in").writeText("")
+            assertFalse(Telegram.needsSignIn(post))
+            assertTrue(Telegram.isAccountPost(post) && Telegram.handles(post))
+        } finally {
+            Telegram.configure(dir, 0, "", "", "")
+            dir.deleteRecursively()
+        }
+    }
 }

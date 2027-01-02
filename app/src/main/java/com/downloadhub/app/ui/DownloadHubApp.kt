@@ -11,6 +11,7 @@ import com.composables.icons.lucide.LayoutGrid
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Monitor
 import com.composables.icons.lucide.ArrowLeft
 import com.composables.icons.lucide.BookOpen
 import com.composables.icons.lucide.CircleCheck
@@ -670,6 +671,9 @@ fun DownloadHubApp(
                         onQueues = { navigate(AppDestination.QUEUES) },
                         onAdvanced = { navigate(AppDestination.ADVANCED) },
                         onRss = { navigate(AppDestination.RSS) },
+                        onGetFromPc = { url, name, pin ->
+                            viewModel.addLink(url, fileName = name, options = com.downloadhub.core.HttpRequestOptions(username = com.downloadhub.core.RemoteClient.USER, password = pin))
+                        },
                         onCheckUpdates = updateViewModel::checkForUpdatesNow
                     )
                     AppDestination.DOWNLOAD_SETTINGS -> DownloadSettingsScreen(
@@ -837,6 +841,8 @@ fun DownloadHubApp(
                 onScanPage = viewModel::scanPageForMedia
             )
         }
+        val telegramSignIn by viewModel.telegramSignIn.collectAsStateWithLifecycle()
+        if (telegramSignIn != null) TelegramSignIn(onReady = viewModel::telegramSignedIn, onDismiss = viewModel::dismissTelegramSignIn)
         val torrentPreview by viewModel.torrentPreview.collectAsStateWithLifecycle()
         torrentPreview?.let { preview ->
             TorrentPreviewSheet(
@@ -890,6 +896,7 @@ fun DownloadHubApp(
                 onAddTrackers = { viewModel.addTrackers(item, it) },
                 queues = queues,
                 onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
+                onSaveTags = { viewModel.setTags(item.id, it) },
                 onSaveRequest = { viewModel.setItemRequest(item.id, it) }
             )
           } else
@@ -912,6 +919,7 @@ fun DownloadHubApp(
                 onAddTrackers = { viewModel.addTrackers(item, it) },
                 queues = queues,
                 onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
+                onSaveTags = { viewModel.setTags(item.id, it) },
                 onSaveRequest = { viewModel.setItemRequest(item.id, it) }
             )
         }
@@ -1433,6 +1441,7 @@ private fun SettingsScreen(
     onQueues: () -> Unit = {},
     onAdvanced: () -> Unit = {},
     onRss: () -> Unit = {},
+    onGetFromPc: (url: String, name: String, pin: String) -> Unit = { _, _, _ -> },
     onCheckUpdates: () -> Unit
 ) {
     val context = LocalContext.current
@@ -1520,6 +1529,13 @@ private fun SettingsScreen(
                     subtitle = "Sign in to download posts and search files"
                 ) { showTelegram = true }
             }
+            var showPc by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            if (showPc) PcScreen(onGetFromPc) { showPc = false }
+            SettingsNavRow(
+                icon = Lucide.Monitor,
+                title = "Your PC",
+                subtitle = "See its downloads and copy files over Wi-Fi"
+            ) { showPc = true }
             var showGuide by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             if (showGuide) GuideScreen { showGuide = false }
             SettingsNavRow(

@@ -136,12 +136,24 @@ internal fun Suggestions(typed: String) = with(BrowserSession) {
     val t = tab ?: return@with
     val bookmarks = remember(listsChanged) { store.bookmarks().map { it.url to it.title } }
     val history = remember(listsChanged) { store.history().map { it.url to it.title } }
-    val rows = if (prefs.suggestFromHistory && !t.incognito) BrowserRules.suggest(typed, bookmarks, history, 8) else emptyList()
+    val rows = if (prefs.suggestFromHistory && !t.incognito) BrowserRules.suggest(typed, bookmarks, history, if (prefs.suggestSearches) 5 else 8) else emptyList()
+    val online = prefs.suggestSearches && !t.incognito
+    // The last answers stay up while the next ones load, so the list does not blink.
+    val searches by androidx.compose.runtime.produceState(emptyList<String>(), typed, online) {
+        value = if (!online) emptyList() else {
+            kotlinx.coroutines.delay(150)
+            BrowserRules.searchSuggestions(typed, prefs.searchEngine)
+        }
+    }
     Column(Modifier.fillMaxSize().background(palette.surface).padding(vertical = 8.dp)) {
         SuggestionRow(Lucide.Search, "Search ${prefs.searchEngine} for “$typed”", null) { go(typed) }
         rows.forEach { (url, title) ->
             val saved = bookmarks.any { it.first == url }
             SuggestionRow(if (saved) Lucide.Bookmark else Lucide.History, title.ifBlank { shownAddress(url) }, shownAddress(url)) { load(t, url) }
+        }
+        // Searched for even when it reads like an address, such as "node.js".
+        searches.forEach { search ->
+            SuggestionRow(Lucide.Search, search, null) { load(t, store.searchUrl(prefs) + java.net.URLEncoder.encode(search, "UTF-8")) }
         }
     }
 }
@@ -310,6 +322,7 @@ internal fun BrowserSettingsScreen() = with(BrowserSession) {
                 Heading("Privacy")
                 Toggle("Always browse incognito", "New tabs leave no history, cookies or cache", p.alwaysIncognito) { update(p.copy(alwaysIncognito = it)) }
                 Toggle("Save history", "Pages you visit", p.saveHistory) { update(p.copy(saveHistory = it)) }
+                Toggle("Search suggestions", "Sends what you type to ${p.searchEngine}, never in incognito", p.suggestSearches) { update(p.copy(suggestSearches = it)) }
                 Toggle("Suggest from history", "Matches while you type", p.suggestFromHistory) { update(p.copy(suggestFromHistory = it)) }
                 Toggle("Clear history on close", "Each time the app closes", p.clearHistoryOnClose) { update(p.copy(clearHistoryOnClose = it)) }
                 Toggle("Block cookies from other sites", "Stops them following you across pages", p.blockThirdPartyCookies) { update(p.copy(blockThirdPartyCookies = it)) }

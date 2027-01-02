@@ -279,7 +279,7 @@ class DownloadEngine(
                     }
                     // Another link for the same file, if one was added: swap and go again.
                     val spare = store.get(id)
-                    if (spare != null && spare.mirrors.isNotEmpty() && (mirrorHops[id] ?: 0) < spare.mirrors.size) {
+                    if (error !is com.downloadhub.core.ChecksumException && spare != null && spare.mirrors.isNotEmpty() && (mirrorHops[id] ?: 0) < spare.mirrors.size) {
                         mirrorHops[id] = (mirrorHops[id] ?: 0) + 1
                         store.update(id) { it.copy(url = spare.mirrors.first(), mirrors = spare.mirrors.drop(1) + spare.url) }
                         scope.launch { delay(500); resume(id) }
@@ -315,7 +315,7 @@ class DownloadEngine(
                         )
                     }
                     // A dropped connection retries itself a few times, 10 s apart, before giving up.
-                    if (!expired && (autoRetries[id] ?: 0) < 3) {
+                    if (!expired && error !is com.downloadhub.core.ChecksumException && (autoRetries[id] ?: 0) < 3) {
                         autoRetries[id] = (autoRetries[id] ?: 0) + 1
                         scope.launch {
                             delay(10_000)

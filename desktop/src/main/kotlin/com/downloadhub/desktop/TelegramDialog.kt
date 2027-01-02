@@ -55,7 +55,7 @@ internal fun configureTelegram() {
 }
 
 @Composable
-internal fun TelegramDialog(onDismiss: () -> Unit) {
+internal fun TelegramDialog(onReady: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val state by Telegram.state.collectAsState()
     val scope = rememberCoroutineScope()
     var input by remember(state::class) { mutableStateOf("") }
@@ -70,7 +70,10 @@ internal fun TelegramDialog(onDismiss: () -> Unit) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { run(Telegram::start) }
+    // Again after a sign-out, which closes the client and goes back to Starting.
+    LaunchedEffect(state == Telegram.State.Starting) { if (state == Telegram.State.Starting) run(Telegram::start) }
+    // Ready can linger for a moment after a sign-out, so the saved session is checked too.
+    LaunchedEffect(state) { if (state == Telegram.State.Ready && Telegram.signedIn) onReady?.invoke() }
 
     val step = when (state) {
         Telegram.State.NeedPhone -> "Phone number" to Telegram::phone
@@ -91,7 +94,7 @@ internal fun TelegramDialog(onDismiss: () -> Unit) {
                         Text("On your phone: Telegram, Settings, Devices, Link Desktop Device. Then scan:")
                         QrCode(now.link)
                     }
-                    else -> Text("Your sign-in stays on this computer.")
+                    else -> Text((if (onReady != null) "Sign in once and your download starts by itself. " else "") + "Your sign-in stays on this computer.")
                 }
                 step?.let { (label, _) ->
                     OutlinedTextField(
@@ -117,6 +120,29 @@ internal fun TelegramDialog(onDismiss: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
     )
+}
+
+/** Finds the file behind the post [link], asking for the sign-in first when there is none. */
+@Composable
+internal fun TelegramDownload(link: String, onFound: (Telegram.Found) -> Unit, onProblem: (String) -> Unit, onDismiss: () -> Unit) {
+    var signedIn by remember(link) { mutableStateOf(Telegram.signedIn) }
+    if (!signedIn) TelegramDialog(onReady = { signedIn = true }, onDismiss = onDismiss)
+    else {
+        LaunchedEffect(link) {
+            withContext(Dispatchers.IO) { runCatching { Telegram.file(link) } }.fold(onFound) {
+                // The account may have been signed out from another device.
+                if (Telegram.signedIn) onProblem(it.message ?: "That Telegram post could not be read.") else signedIn = false
+            }
+        }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            properties = APP_DIALOG_PROPERTIES,
+            title = { Text("Telegram") },
+            text = { Text("Reading the post...") },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        )
+    }
 }
 
 @Composable

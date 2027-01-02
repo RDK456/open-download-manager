@@ -172,6 +172,8 @@ fun main(args: Array<String>) {
             // The download waiting to be looked at before it is queued, whatever kind
             // of download it is.
             var pendingAdd by remember { mutableStateOf<PendingDownload?>(null) }
+            /** A Telegram post being fetched, or waiting for the sign-in. */
+            var telegramLink by remember { mutableStateOf<String?>(null) }
             // Links gathered for the link grabber (a batch paste, or several browser downloads
             // at once), and downloads that arrived while another window was open.
             val grabLinks = remember { androidx.compose.runtime.mutableStateListOf<String>() }
@@ -535,6 +537,18 @@ fun main(args: Array<String>) {
                     }
 
 
+                    telegramLink?.let { link ->
+                        TelegramDownload(
+                            link,
+                            onFound = {
+                                telegramLink = null
+                                controller.actions.addPrepared(linkRequest(it.name, it.link, state.settings))
+                            },
+                            onProblem = { telegramLink = null; problem = it },
+                            onDismiss = { telegramLink = null }
+                        )
+                    }
+
                     problem?.let { reason ->
                         TorrentProblemDialog(message = reason) { problem = null }
                     }
@@ -608,7 +622,7 @@ fun main(args: Array<String>) {
                                 // The message lives in the main window, so raise it; a
                                 // parsed link gets its own dialog and leaves the tray alone.
                                 showWindow()
-                            } else if (LinkParser.sourceFor(pending.link) == DownloadSource.YOUTUBE) {
+                            } else if (!com.downloadhub.core.Telegram.isAccountPost(pending.link) && LinkParser.sourceFor(pending.link) == DownloadSource.YOUTUBE) {
                                 // A video is handled by the YouTube section of the main window,
                                 // so unlike every other kind it has to bring that window up.
                                 youTubePrefill = pending.link
@@ -687,6 +701,12 @@ fun main(args: Array<String>) {
                         // of disabled controls - and everything a video does need, the
                         // listing and every quality the extractor offers, lives in the
                         // section. The link travels with it, already loading.
+                        if (com.downloadhub.core.Telegram.isAccountPost(pending.link)) {
+                            pendingAdd = null
+                            telegramLink = pending.link
+                            showWindow()
+                            return@let
+                        }
                         if (LinkParser.sourceFor(pending.link) == DownloadSource.YOUTUBE) {
                             pendingAdd = null
                             youTubePrefill = pending.link

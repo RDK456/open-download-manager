@@ -50,7 +50,8 @@ internal class DesktopBrowserStore(private val file: File = File(AppPaths.home, 
             hideSmallFiles = b("hide_small", d.hideSmallFiles),
             streamQuality = s("stream_quality", d.streamQuality),
             httpsFirst = b("https_first", d.httpsFirst),
-            blocklistUrls = s("blocklists", d.blocklistUrls)
+            blocklistUrls = s("blocklists", d.blocklistUrls),
+            suggestSearches = b("suggest_searches", d.suggestSearches)
         )
     }
 
@@ -63,6 +64,7 @@ internal class DesktopBrowserStore(private val file: File = File(AppPaths.home, 
         setProperty("block_ads", "${p.adBlock}"); setProperty("popups", p.popupPolicy)
         setProperty("hide_small", "${p.hideSmallFiles}"); setProperty("stream_quality", p.streamQuality)
         setProperty("https_first", "${p.httpsFirst}"); setProperty("blocklists", p.blocklistUrls)
+        setProperty("suggest_searches", "${p.suggestSearches}")
     }
 
     fun searchUrl(p: BrowserPrefs): String = BrowserRules.SEARCH_ENGINES[p.searchEngine] ?: Browsing.DEFAULT_SEARCH

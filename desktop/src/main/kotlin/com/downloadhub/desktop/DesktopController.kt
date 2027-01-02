@@ -946,6 +946,8 @@ class DesktopController(
             val release = updateChecker.pickInstallable(all)
             _update.value = when {
                 all.isEmpty() -> UpdateCheck.Failed("Could not reach GitHub")
+                !Os.windows && release != null && isNewerVersion(release.version, APP_VERSION) ->
+                    UpdateCheck.Failed("Version ${release.version} is out. Get the .deb from the project's GitHub releases page.")
                 // Releases exist but none of them carry a Windows build. Worth saying
                 // precisely, because "no installer" and "cannot reach GitHub" send the
                 // user looking in completely different places.
@@ -1441,8 +1443,45 @@ class DesktopController(
         list = { store.snapshot().map { it.toCoreItem() } },
         pause = { id -> actions.pause(id) },
         resume = { id -> actions.resume(id) },
-        add = { link -> addDownload(link, false, "", null, false) }
+        add = { link -> addDownload(link, false, "", null, false) },
+        receive = ::receiveFile
     )
+
+    /** A file sent from the phone: filed like a download and listed as a finished one. */
+    private fun receiveFile(name: String, length: Long, input: java.io.InputStream): Boolean {
+        val id = UUID.randomUUID().toString()
+        val part = AppPaths.workDir.resolve("part-$id")
+        return try {
+            part.parentFile.mkdirs()
+            if (part.parentFile.usableSpace < length) return false
+            var left = length
+            part.outputStream().use { out ->
+                val buffer = ByteArray(128 * 1024)
+                while (left > 0) {
+                    val count = input.read(buffer, 0, minOf(left, buffer.size.toLong()).toInt())
+                    if (count < 0) return false
+                    out.write(buffer, 0, count)
+                    left -= count
+                }
+            }
+            val category = LinkParser.categoryFor(com.downloadhub.core.DownloadSource.HTTP, name)
+            val saved = area.publishFile(part, name, null, category).location
+            store.add(
+                QueuedDownload(
+                    id = id, url = "", fileName = java.io.File(saved).name, category = category, location = saved,
+                    status = DownloadStatus.COMPLETED, bytesDownloaded = length, totalBytes = length,
+                    completedAt = System.currentTimeMillis()
+                )
+            )
+            store.persist()
+            refresh()
+            true
+        } catch (error: java.io.IOException) {
+            false
+        } finally {
+            part.delete()
+        }
+    }
 
     private val rpc = RpcServer(
         secret = { settingsState.value.rpcSecret },
@@ -1955,7 +1994,9 @@ class DesktopController(
         /** The link is a page yt-dlp has to read, even on a site we do not list. */
         asStream: Boolean = false,
         /** Other addresses for the same file, tried in turn if this one fails. */
-        spares: List<String> = emptyList()
+        spares: List<String> = emptyList(),
+        /** The file's other addresses and checksums, from a metalink. */
+        sources: com.downloadhub.core.FileSources? = null
     ) {
         val trimmed = com.downloadhub.core.PageLinks.direct(link.trim())
         if (trimmed.isEmpty()) return
@@ -1965,7 +2006,7 @@ class DesktopController(
                 val entries = com.downloadhub.core.Metalink.fetch(trimmed, settingsState.value.proxySetting().toProxy())
                 if (entries.isEmpty()) _messages.value = "That metalink file has no download links in it."
                 entries.forEach { entry ->
-                    addDownload(entry.urls.first(), audioOnly, format, height, false, preferredName = entry.name, spares = entry.urls.drop(1))
+                    addDownload(entry.urls.first(), audioOnly, format, height, false, preferredName = entry.name, spares = entry.urls.drop(1), sources = entry.sources)
                 }
                 refresh()
             }
@@ -2012,6 +2053,7 @@ class DesktopController(
                 torrentRequest?.http?.cookies.isNullOrBlank() && torrentRequest?.http?.username.isNullOrEmpty()
         }?.let { com.downloadhub.core.GithubMirror.rewrite(it, settingsState.value.githubMirror) }
 
+        sources?.let { known -> runCatching { known.write(com.downloadhub.core.FileSources.fileFor(AppPaths.workDir.resolve("part-$id"))) } }
         store.add(
             QueuedDownload(
                 id = id,
@@ -2519,8 +2561,7 @@ class DesktopController(
     }
 
     fun setTags(id: String, tags: String) {
-        val clean = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString(", ")
-        store.update(id) { it.copy(tags = clean) }
+        store.update(id) { it.copy(tags = com.downloadhub.core.cleanTags(tags)) }
         store.persist()
         refresh()
     }

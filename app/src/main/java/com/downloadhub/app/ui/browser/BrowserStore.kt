@@ -26,7 +26,8 @@ class BrowserStore(context: Context, private val readOnly: Boolean = false) {
             b("always_incognito", d.alwaysIncognito), b("save_history", d.saveHistory), b("suggest", d.suggestFromHistory),
             b("clear_on_close", d.clearHistoryOnClose), b("block_3p", d.blockThirdPartyCookies), b("block_ads", d.adBlock),
             s("popups", d.popupPolicy), b("hide_small", d.hideSmallFiles), s("stream_quality", d.streamQuality),
-            b("https_first", d.httpsFirst), s("blocklists", d.blocklistUrls)
+            b("https_first", d.httpsFirst), s("blocklists", d.blocklistUrls),
+            suggestSearches = b("suggest_searches", d.suggestSearches)
         )
     }
 
@@ -38,7 +39,7 @@ class BrowserStore(context: Context, private val readOnly: Boolean = false) {
         putBoolean("clear_on_close", p.clearHistoryOnClose).putBoolean("block_3p", p.blockThirdPartyCookies)
         putBoolean("block_ads", p.adBlock).putString("popups", p.popupPolicy).putBoolean("hide_small", p.hideSmallFiles)
         putString("stream_quality", p.streamQuality).putBoolean("https_first", p.httpsFirst)
-        putString("blocklists", p.blocklistUrls)
+        putString("blocklists", p.blocklistUrls).putBoolean("suggest_searches", p.suggestSearches)
     }
 
     fun searchUrl(p: BrowserPrefs): String =

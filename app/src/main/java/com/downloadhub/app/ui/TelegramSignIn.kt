@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 
 /** Sign in by number: a phone cannot scan a QR code off its own screen. */
 @Composable
-fun TelegramSignIn(onDismiss: () -> Unit) {
+fun TelegramSignIn(onReady: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val state by Telegram.state.collectAsState()
     val scope = rememberCoroutineScope()
     var input by remember(state::class) { mutableStateOf("") }
@@ -42,7 +42,10 @@ fun TelegramSignIn(onDismiss: () -> Unit) {
             busy = false
         }
     }
-    LaunchedEffect(Unit) { run(Telegram::start) }
+    // Again after a sign-out, which closes the client and goes back to Starting.
+    LaunchedEffect(state == Telegram.State.Starting) { if (state == Telegram.State.Starting) run(Telegram::start) }
+    // Ready can linger for a moment after a sign-out, so the saved session is checked too.
+    LaunchedEffect(state) { if (state == Telegram.State.Ready && Telegram.signedIn) onReady?.invoke() }
 
     val step = when (state) {
         Telegram.State.NeedPhone -> "Phone number" to Telegram::phone
@@ -59,7 +62,7 @@ fun TelegramSignIn(onDismiss: () -> Unit) {
                     when (state) {
                         Telegram.State.Starting -> "Connecting..."
                         Telegram.State.Ready -> "Signed in. Paste a t.me post link to download it, or search Telegram in Search."
-                        else -> "Your sign-in stays on this phone."
+                        else -> (if (onReady != null) "Sign in once and your download starts by itself. " else "") + "Your sign-in stays on this phone."
                     }
                 )
                 step?.let { (label, _) ->

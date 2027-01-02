@@ -307,13 +307,30 @@ fun LibraryScreen(
      * ends up scoped to torrents while the rail says something else.
      */
     val kind = if (state.torrentsTab) LibraryKind.TORRENT else kindFilter
+    // Words inside finished files count too, a moment after the typing stops.
+    val finishedFiles = remember(state.items) {
+        state.items.filter { it.status == DownloadStatus.COMPLETED }.mapNotNull { item -> item.location?.let { item.id to it } }
+    }
+    val inside by androidx.compose.runtime.produceState(emptySet<String>(), search, finishedFiles) {
+        value = emptySet()
+        val needle = search.trim()
+        if (needle.length < com.downloadhub.core.FileText.MIN_LETTERS) return@produceState
+        kotlinx.coroutines.delay(400)
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            finishedFiles.filter { (_, path) ->
+                kotlinx.coroutines.yield()
+                com.downloadhub.core.FileText.contains(java.io.File(path), needle)
+            }.map { it.first }.toSet()
+        }
+    }
     val query = LibraryQuery(
         category = category,
         group = group,
         search = search,
         kind = kind,
         sort = sort,
-        queueId = queueFilter
+        queueId = queueFilter,
+        inside = inside
     )
     val visible = remember(all, query) { DownloadLibrary.visible(all, query) }
     // A batch of links is one row; its files are what a click on it selects.
@@ -399,7 +416,11 @@ fun LibraryScreen(
                     event.isCtrlPressed && event.key == Key.K -> { paletteOpen = true; true }
                     event.isCtrlPressed && UiZoom.onKey(event.key) -> true
                     // Ctrl+V with links on the clipboard opens the add dialog already filled.
-                    event.isCtrlPressed && event.key == Key.V && clipboardLink() != null -> { onOpenAdd(); true }
+                    event.isCtrlPressed && event.key == Key.V && clipboardLink() != null -> {
+                        val link = clipboardLink().orEmpty()
+                        if (com.downloadhub.core.Telegram.isAccountPost(link)) onOpenAddForLink(link) else onOpenAdd()
+                        true
+                    }
                     event.isCtrlPressed && event.key == Key.A -> { selected = visible.map { it.id }.toSet(); true }
                     event.key == Key.Delete && selected.isNotEmpty() -> { deleting = selected; selected = emptySet(); true }
                     event.key == Key.Escape && selected.isNotEmpty() -> { selected = emptySet(); true }
@@ -2550,7 +2571,7 @@ internal fun openWithSystem(path: String?, onFail: (String) -> Unit = {}) {
         // Desktop.open can refuse (no handler, or the shell call fails); the Windows file
         // handler is the same call Explorer makes, so it gets a turn before giving up.
         val ok = runCatching { java.awt.Desktop.getDesktop().open(file) }.isSuccess ||
-            runCatching { ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", file.absolutePath).start() }.isSuccess
+            (if (Os.windows) runCatching { ProcessBuilder("rundll32.exe", "url.dll,FileProtocolHandler", file.absolutePath).start() }.isSuccess else Os.xdgOpen(file))
         if (!ok) onFail("Could not open ${file.name}. It is here: ${file.parent}")
     }.start()
 }
@@ -2622,6 +2643,7 @@ private fun StatusBar(state: DesktopUiState, all: List<DownloadItem>, onToggleAl
 internal fun QueuedDownload.toCoreItem() = DownloadItem(
     id = id,
     url = url,
+    mirrors = mirrors,
     fileName = fileName,
     source = source,
     status = status,

@@ -383,6 +383,10 @@ class HttpDownloader(
         val plan = state
         val total = plan.total
 
+        val others = mirrorsOf(item, work)
+        // Read once, and only if a mirror is there to be compared with it.
+        val own = lazy { sample(item, total) }
+
         try {
             FileChannel.open(work.toPath(), StandardOpenOption.WRITE).use { channel ->
                 val ticker = launch { reportProgress(item.id, plan, segmentFile) }
@@ -397,10 +401,27 @@ class HttpDownloader(
                                 // Every other one takes the second network, if there is one.
                                 val route = second?.takeIf { worker % 2 == 1 }
                                 launch(Dispatchers.IO) {
+                                    // The connections are shared out over the addresses; one that does not
+                                    // hold this very file, or stops answering, gives its place to the first.
+                                    var from = others.getOrNull(worker % (others.size + 1) - 1)
+                                        ?.takeIf { mirror -> own.value?.let { it.contentEquals(sample(mirror, total)) } == true } ?: item
                                     // Each worker keeps taking ranges until none is left to share.
                                     while (true) {
                                         val segment = plan.steal() ?: break
-                                        if (!fetchSegment(item, segment, channel, working, route)) return@launch
+                                        if (from === item) {
+                                            if (!fetchSegment(item, segment, channel, working, route)) return@launch
+                                            continue
+                                        }
+                                        val served = try {
+                                            fetchSegment(from, segment, channel, working, route, retries = 0)
+                                        } catch (error: IOException) {
+                                            null
+                                        }
+                                        if (served != true) {
+                                            if (served == false) working.incrementAndGet()
+                                            segment.active = false
+                                            from = item
+                                        }
                                     }
                                     working.decrementAndGet()
                                 }
@@ -426,6 +447,67 @@ class HttpDownloader(
         segmentFile.delete()
         promoteCompleted(item, work, downloaded = total, total = total)
         true
+    }
+
+    /** The other addresses of [item], each asked plainly: cookies, logins and validators belong to the first. */
+    private fun mirrorsOf(item: DownloadItem, work: File): List<DownloadItem> =
+        (item.mirrors + FileSources.read(FileSources.fileFor(work))?.urls.orEmpty()).distinct()
+            .filter { it != item.url && it.startsWith("http", ignoreCase = true) }
+            .map { item.copy(url = it, mirrors = emptyList(), etag = null, lastModified = null, request = HttpRequestOptions()) }
+
+    /** Some bytes from the middle of the file, or null when it is not [total] long or does not take ranges. */
+    private fun sample(item: DownloadItem, total: Long): ByteArray? = try {
+        val size = minOf(SAMPLE_BYTES, total)
+        readRange(item, (total - size) / 2, size.toInt(), total)
+    } catch (error: IOException) {
+        null
+    }
+
+    private fun readRange(item: DownloadItem, from: Long, size: Int, total: Long): ByteArray {
+        val connection = open(item, "bytes=$from-${from + size - 1}")
+        try {
+            val range = connection.getHeaderField("Content-Range")
+            if (connection.responseCode != HttpURLConnection.HTTP_PARTIAL || parseContentRangeStart(range) != from || parseUnsatisfiedTotal(range) != total) {
+                throw IOException("That address holds a different file")
+            }
+            return ByteArray(size).also { java.io.DataInputStream(connection.inputStream).readFully(it) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Fetches again every part that does not match its published checksum, from the other addresses first. */
+    private suspend fun repair(item: DownloadItem, work: File) {
+        val known = FileSources.read(FileSources.fileFor(work)) ?: return
+        val total = work.length()
+        var broken = known.broken(work)
+        val sources = mirrorsOf(item, work) + item
+        // With one checksum for the whole file, a repair is the whole download again: done once.
+        for (source in if (known.hashes.size == 1) sources.take(1) else sources) {
+            if (broken.isEmpty()) break
+            try {
+                RandomAccessFile(work, "rw").use { output ->
+                    broken.forEach { part ->
+                        var at = part.first
+                        while (at <= part.last) {
+                            currentCoroutineContext().ensureActive()
+                            val bytes = readRange(source, at, minOf(REPAIR_BYTES, part.last - at + 1).toInt(), total)
+                            NetworkMeter.add(bytes.size.toLong())
+                            speedLimiter.acquire(bytes.size)
+                            itemSpeedLimiter?.acquire(bytes.size)
+                            output.seek(at)
+                            output.write(bytes)
+                            at += bytes.size
+                        }
+                    }
+                }
+            } catch (error: IOException) {
+                continue
+            }
+            broken = known.broken(work)
+        }
+        if (broken.isNotEmpty()) throw ChecksumException()
+        FileSources.fileFor(work).delete()
     }
 
     /** The full size, if the server answers a one-byte range with a 206 that says it. */
@@ -461,7 +543,8 @@ class HttpDownloader(
         segment: Segment,
         channel: FileChannel,
         working: AtomicInteger,
-        route: SecondRoute?
+        route: SecondRoute?,
+        retries: Int = SEGMENT_RETRIES
     ): Boolean {
         val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
         var failures = 0
@@ -517,7 +600,7 @@ class HttpDownloader(
                     }
                     working.incrementAndGet()
                 }
-                if (++failures > SEGMENT_RETRIES) throw error
+                if (++failures > retries) throw error
                 delay(1_000L * failures)
             } finally {
                 connection.disconnect()
@@ -554,6 +637,7 @@ class HttpDownloader(
         total: Long = if (item.totalBytes > 0) item.totalBytes else downloaded,
         percent: Int = 100
     ) {
+        repair(item, work)
         val now = System.currentTimeMillis()
         val published = area.publishFile(
             source = work,
@@ -600,6 +684,9 @@ class HttpDownloader(
         const val TRANSFER_BUFFER_BYTES = 256 * 1024
         /** Dropped connections one segment survives before the download fails. */
         const val SEGMENT_RETRIES = 4
+        /** How much of a mirror is compared with the first address before it is trusted. */
+        const val SAMPLE_BYTES = 64L * 1024
+        const val REPAIR_BYTES = 1L * 1024 * 1024
         const val BROWSER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     }
@@ -612,6 +699,9 @@ internal fun httpsUpgrade(from: URL, code: Int, location: String?): URL? {
 }
 
 private class HttpStatusException(val code: Int) : IOException("Server returned HTTP $code")
+
+/** Not a connection problem, so not tried again by itself. */
+class ChecksumException : Exception("The file does not match its publisher's checksum")
 
 /** The address answered with a web page: the app hands the row to yt-dlp rather than save the page. */
 class WebPageException : IOException("This link is a web page, not a file")

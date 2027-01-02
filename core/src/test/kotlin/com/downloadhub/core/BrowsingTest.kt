@@ -8,6 +8,22 @@ import org.junit.Test
 
 class BrowsingTest {
     @Test
+    fun tagsAreTidiedBeforeTheyAreStored() {
+        assertEquals("work, Big files", cleanTags(" work ,, Big files,WORK, "))
+        assertEquals("", cleanTags(" , "))
+    }
+
+    @Test
+    fun onlySearchesAreSentForSuggestions() {
+        assertEquals("https://duckduckgo.com/ac/?type=list&q=open+do", BrowserRules.suggestUrl(" open do ", "DuckDuckGo"))
+        listOf("o", "https://bank.test/a?token=1", "ftp://x y", "bank.test/account", "192.168.1.1").forEach {
+            assertNull(it, BrowserRules.suggestUrl(it, "Google"))
+        }
+        BrowserRules.SEARCH_ENGINES.keys.forEach { assertTrue(it, BrowserRules.suggestUrl("cats", it) != null) }
+        assertEquals(listOf("cat food", "cats"), BrowserRules.parseSuggestions("""["cat",["cat","cat food","cats","Cats and"],[],{"x":1}]""", "cat", 2))
+    }
+
+    @Test
     fun foundFilesKeepTheOriginalTitleAndAnExtension() {
         assertEquals("My clip_ part 1.mp4", Browsing.foundName("video", "https://c.test/videoplayback?x=1", null, "My clip: part 1", false))
         assertEquals("Song.m4a", Browsing.foundName("audio", "https://c.test/a1.m4a", "Song", "Page", false))

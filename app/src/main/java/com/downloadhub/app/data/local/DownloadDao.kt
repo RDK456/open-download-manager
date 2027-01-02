@@ -178,6 +178,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET queueId = :queueId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateQueue(id: String, queueId: String, updatedAt: Long)
 
+    @Query("UPDATE downloads SET tags = :tags, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateTags(id: String, tags: String, updatedAt: Long)
+
     /** A deleted queue's downloads go back to Main rather than being stranded. */
     @Query("UPDATE downloads SET queueId = 'main' WHERE queueId = :queueId")
     suspend fun returnToMainQueue(queueId: String)

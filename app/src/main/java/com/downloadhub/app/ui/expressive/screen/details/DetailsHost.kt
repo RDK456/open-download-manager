@@ -62,6 +62,7 @@ fun DetailsHost(
             onAddTrackers = { viewModel.addTrackers(item, it) },
             queues = queues,
             onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
+            onSaveTags = { viewModel.setTags(item.id, it) },
             onSaveRequest = { viewModel.setItemRequest(item.id, it) }
         )
         return
@@ -91,6 +92,7 @@ fun DetailsHost(
                 onAddTrackers = { viewModel.addTrackers(item, it) },
                 queues = queues,
                 onMoveToQueue = { viewModel.moveToQueue(item.id, it) },
+                onSaveTags = { viewModel.setTags(item.id, it) },
                 onSaveRequest = { viewModel.setItemRequest(item.id, it) },
                 onAskDelete = { confirmDelete = true }
             )

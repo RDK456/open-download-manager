@@ -154,7 +154,7 @@ fun AddSheet(
     var notes by remember { mutableStateOf<List<AddNote>?>(null) }
     var probing by remember { mutableStateOf(false) }
     val probeable = (edited || checkRequested) && (check is LinkCheck.Http || check is LinkCheck.Duplicate) &&
-        !com.downloadhub.core.Telegram.handles(link.trim())
+        !com.downloadhub.core.Telegram.isAccountPost(link.trim())
     LaunchedEffect(link, probeable, online) {
         notes = null
         if (!probeable) { probing = false; return@LaunchedEffect }
@@ -195,14 +195,18 @@ fun AddSheet(
             fun paste(text: String) {
                 edited = true
                 link = text
-                if (com.downloadhub.core.VideoSites.isVideoPage(text.trim())) onOpenYouTubeTab(text.trim())
+                val post = text.trim()
+                // A Telegram post is one file: it starts at once, after the sign-in if there is none yet.
+                if (com.downloadhub.core.Telegram.isAccountPost(post) && existing.none { it.url == post })
+                    onAdd(post, null, null, DownloadSource.HTTP, null, null, seed.quality, seed.audioFormat, null, null, false, null)
+                else if (com.downloadhub.core.VideoSites.isVideoPage(text.trim())) onOpenYouTubeTab(text.trim())
                 else pastedPage = text
             }
             // A site not on our list: ask yt-dlp. Typing in the field again calls it off.
             LaunchedEffect(pastedPage, link) {
                 val page = link.trim()
                 if (link != pastedPage || !page.startsWith("http", true) || page.any { it.isWhitespace() } ||
-                    LinkParser.sourceFor(page) != DownloadSource.HTTP
+                    LinkParser.sourceFor(page) != DownloadSource.HTTP || com.downloadhub.core.Telegram.isAccountPost(page)
                 ) return@LaunchedEffect
                 reading = true
                 try {

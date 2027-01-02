@@ -207,7 +207,8 @@ class DownloadStorage(private val context: Context) {
     }
 
     fun deleteWork(id: String) {
-        workFile(id).delete()
+        val work = workFile(id)
+        listOf("", ".segments", ".segments.tmp", ".sources").forEach { File(work.path + it).delete() }
         workDirectory(id).deleteRecursively()
     }
 

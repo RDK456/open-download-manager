@@ -56,6 +56,7 @@ fun checkLink(raw: String, existing: List<DownloadEntity>, batchSize: Int, batch
         val percent = if (it.totalBytes > 0) (it.bytesDownloaded * 100 / it.totalBytes).toInt().coerceIn(0, 100) else it.progressPercent
         return LinkCheck.Duplicate(it.id, it.fileName, percent)
     }
+    if (com.downloadhub.core.Telegram.needsSignIn(link)) return LinkCheck.Http
     return when (LinkParser.sourceFor(link)) {
         DownloadSource.YOUTUBE -> LinkCheck.YouTube
         DownloadSource.TORRENT -> LinkCheck.Torrent(isMagnet = lower.startsWith("magnet:"))

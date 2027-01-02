@@ -20,6 +20,9 @@ plugins {
 val appVersion: String = (project.findProperty("appVersion") as String?) ?: "1.0.0"
 
 /** gyan.dev's static Windows build of ffmpeg. The same source the runtime fetcher uses. */
+/** The app builds on Windows and on Linux; each bundles its own tools. */
+val onWindows = System.getProperty("os.name").startsWith("Windows")
+
 val FFMPEG_URL = "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
 
 kotlin {
@@ -39,7 +42,7 @@ dependencies {
     // The libtorrent4j JVM artifact carries no native code, so :core stays
     // platform neutral and each app adds the native library it needs.
     implementation(libs.libtorrent4j)
-    implementation("org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
+    implementation("org.libtorrent4j:libtorrent4j-${if (onWindows) "windows" else "linux"}:2.1.0-39")
     // Colours the native title bar to match the theme (DwmSetWindowAttribute).
     implementation("net.java.dev.jna:jna:5.6.0")
     // Embedded Chromium for file hosts that put a Cloudflare check in front of the download:
@@ -63,7 +66,7 @@ fun downloadTo(url: String, destination: File) {
     destination.parentFile.mkdirs()
     val partial = File(destination.parentFile, destination.name + ".part")
     partial.delete()
-    val curl = File("C:/Windows/System32/curl.exe")
+    val curl = File(if (onWindows) "C:/Windows/System32/curl.exe" else "/usr/bin/curl")
     val viaCurl = curl.isFile && runCatching {
         val process = ProcessBuilder(
             curl.absolutePath, "-sSL", "--fail", "--retry", "3",
@@ -110,7 +113,7 @@ val fetchYtDlp by tasks.registering {
     description = "Downloads the standalone yt-dlp executable for Windows."
     group = "build setup"
     val outputDir = ytBinDir
-    val target = "yt-dlp.exe"
+    val target = if (onWindows) "yt-dlp.exe" else "yt-dlp"
     outputs.file(outputDir.map { it.file(target) })
     // Always looked at: a damaged cached copy has to be noticed even when Gradle thinks
     // the output is up to date.
@@ -139,7 +142,8 @@ val fetchYtDlp by tasks.registering {
         require(!tag.isNullOrBlank()) { "Could not resolve the latest yt-dlp release" }
 
         logger.lifecycle("Fetching yt-dlp $tag")
-        downloadTo("https://github.com/yt-dlp/yt-dlp/releases/download/$tag/$target", out)
+        downloadTo("https://github.com/yt-dlp/yt-dlp/releases/download/$tag/${if (onWindows) target else "yt-dlp_linux"}", out)
+        out.setExecutable(true)
         require(out.length() > 1_000_000L) { "$target looks truncated (${out.length()} bytes)" }
         require(toolRuns(out, "--version")) { "the downloaded $target does not run; refusing to bundle it" }
         logger.lifecycle("yt-dlp $tag staged: ${out.length()} bytes")
@@ -168,6 +172,8 @@ val fetchYtDlp by tasks.registering {
 val fetchFfmpeg by tasks.registering {
     description = "Downloads ffmpeg for Windows and keeps only the executable."
     group = "build setup"
+    // Every Linux has its own ffmpeg package.
+    onlyIf { onWindows }
     val outputDir = ytBinDir
     val target = "ffmpeg.exe"
     outputs.file(outputDir.map { it.file(target) })
@@ -268,10 +274,10 @@ val bundledToolsJar by tasks.registering(Jar::class) {
     // The two tools by name, never the folder: 2.0.1 shipped a 114 MB half-finished
     // download (ffmpeg-download.zip.part) that was sitting next to them.
     from(ytBinDir) {
-        include("yt-dlp.exe", "ffmpeg.exe")
+        if (onWindows) include("yt-dlp.exe", "ffmpeg.exe") else include("yt-dlp")
         into("lib")
     }
-    from(rootProject.file("tdlib/windows")) {
+    if (onWindows) from(rootProject.file("tdlib/windows")) {
         include("tdjni.dll")
         into("lib")
     }
@@ -719,7 +725,7 @@ compose.desktop {
         jvmArgs += listOf(
             "--add-opens", "java.desktop/sun.awt=ALL-UNNAMED",
             "--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED",
-            "--add-opens", "java.desktop/sun.awt.windows=ALL-UNNAMED"
+            "--add-opens", "java.desktop/sun.awt.${if (onWindows) "windows" else "X11"}=ALL-UNNAMED"
         )
 
         nativeDistributions {
@@ -733,6 +739,13 @@ compose.desktop {
             includeAllModules = true
             description = "All-in-one download manager for HTTP, YouTube and torrents"
             vendor = "Open Download Manager"
+            linux {
+                packageName = "open-download-manager"
+                shortcut = true
+                menuGroup = "Network"
+                appCategory = "net"
+                iconFile.set(file("dist-tools/app-icon.png"))
+            }
             windows {
                 menu = true
                 menuGroup = "Open Download Manager"

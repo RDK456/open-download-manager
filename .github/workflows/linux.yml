@@ -1,0 +1,44 @@
+# Builds the Linux app and starts it once, on a machine with no screen of its own.
+# Run by hand; the .deb and a screenshot of the running app are its two results.
+name: Linux
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deb:
+    # The oldest runner, so the package also runs on older systems.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Test and package
+        run: |
+          sudo apt-get update && sudo apt-get install -y fakeroot xvfb imagemagick ffmpeg
+          sh gradlew :core:test :desktop:packageDeb --no-daemon --console=plain
+      - name: Install and start it
+        run: |
+          sudo apt-get install -y ./desktop/build/compose/binaries/main/deb/*.deb
+          app=$(dpkg -L open-download-manager | grep '/bin/' | grep -v '\.so' | head -1)
+          Xvfb :9 -screen 0 1400x900x24 &
+          DISPLAY=:9 "$app" > app.log 2>&1 &
+          sleep 45
+          DISPLAY=:9 import -window root screen.png
+          cat app.log
+          pgrep -f "$app"
+          ls -la ~/.local/share/ODM ~/.local/share/ODM/cache/tools
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: odm-linux
+          path: |
+            desktop/build/compose/binaries/main/deb/*.deb
+            screen.png
+            app.log

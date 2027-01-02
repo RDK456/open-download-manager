@@ -28,9 +28,9 @@ Links, YouTube, torrents and streams in one fast queue. No ads. No account. Open
 | ⚡ **Fast** | Every file is split over up to 16 parallel connections and a finished connection helps with the biggest piece left. A live speed graph shows it working. |
 | 🧰 **All in one** | Links, FTP, YouTube, torrents, HLS/DASH streams, archive.org: one queue, one app, on phone and PC. |
 | 🔁 **Never starts over** | Pause, crash, sleep or lose Wi-Fi: downloads resume where they stopped and retry by themselves. |
-| 🪦 **Dead links come back** | A link that is gone can be fetched from the Internet Archive; a metalink falls back to the next mirror. |
+| 🪦 **Dead links come back** | A link that is gone can be fetched from the Internet Archive; a metalink downloads from several mirrors at once and repairs parts that arrive broken. |
 | 🌐 **Catches everything** | Chrome and Firefox extensions pick up downloads and streams from the page, also in the background. |
-| 📱 **Phone and PC together** | Send a link from the phone to the PC, or watch the PC's downloads from the phone. |
+| 📱 **Phone and PC together** | See the PC's downloads on the phone, and copy links and files either way over Wi-Fi. |
 | 🔒 **Yours** | No account, no ads, no tracking. Open source. |
 
 ## Quick guide
@@ -42,8 +42,8 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 | ➕ **Add a download** | Phone: share a link to ODM, or tap **+** and paste. PC: press **Ctrl+V**, or drop a link or file on the window. A GitHub or Hugging Face file page is turned into the real file. |
 | 🎬 **Save a video** | Paste the video link and pick the quality or audio only. End a link with `#t=1:00,2:30` to save just that part. |
 | 🧲 **Get a torrent** | Paste a magnet link or open a `.torrent`, choose the files, and press **Play now** to watch while it downloads. On PC, right-click → **Show QR code** to open it on a phone. |
-| 🗂️ **Find it again** | Files are sorted into folders by type. Search by name, link or your own **tags** (PC: right-click → Tags). |
-| 📤 **Hand it to the other device** | Phone → open a download → **Send to PC**. PC → turn on phone remote in Settings and enter the PIN on the phone. |
+| 🗂️ **Find it again** | Files are sorted into folders by type. Search by name, link, your own **tags**, or words inside finished text files, documents and e-books. |
+| 📤 **Hand it to the other device** | PC → Settings → **Control from your phone**, turn it on. Phone → Settings → **Your PC**, enter the address and PIN. Then **Get** copies a file to the phone and **Copy file to PC** sends one back. |
 | 🛡️ **Check it** | Open a finished download → **Check on VirusTotal** (your own key; only the file's fingerprint is sent). For an APK, see its package, version and signer first. |
 
 <p align="center">
@@ -56,7 +56,7 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 ### Downloading
 - **Fast, resumable** segmented HTTP/HTTPS with pause, resume, retry, per-file speed limits and a one-click slow mode.
 - **FTP** links resume when the server allows it.
-- **Dead links and mirrors**: fetch the Internet Archive copy of a dead link, use `.metalink` files, add spare links (PC), swap an expired link and keep your progress.
+- **Dead links and mirrors**: fetch the Internet Archive copy of a dead link, download a `.metalink` from several mirrors at once with every part checked, add spare links (PC), swap an expired link and keep your progress.
 - **Batch**: many links at once, or a range like `file[001-120].jpg`; duplicates are caught.
 - **Queues and schedule**: several queues with start and stop times, per-queue retries, and a "when done" action on PC.
 - **Smart links**: GitHub and Hugging Face file pages download the real file.
@@ -67,7 +67,7 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 ### Video, audio and torrents
 - **YouTube** videos, playlists and channels, and about a thousand other sites; pick the quality or save audio (M4A, MP3, Opus, WAV).
 - **Spotify links**: song, album or playlist, saved as audio matched from YouTube.
-- **Telegram**: sign in with your own account to download the file behind a post link, and search your chats and public channels.
+- **Telegram**: paste a post link and its file downloads (you sign in once with your own account), and search your chats and public channels.
 - **Photo galleries** (PC): DeviantArt, Flickr, Pixiv, Instagram and more, with your browser's login or a cookies.txt file when needed.
 - **SponsorBlock**: cut sponsor segments out of videos.
 - **Livestreams from the start**, **split by chapter**, **save as MP4**, and **clip cut** with `#t=start,end`.
@@ -86,13 +86,14 @@ The same guide is inside both apps: **Settings → How to use ODM**.
 ### Built-in browser
 - A clean, Brave-style menu, start page and settings.
 - A list of the files and streams on the page, with a quality choice for video; blocks ads and pop-ups; tabs, private tabs, bookmarks, history, find in page.
+- **Search suggestions** as you type (never in private tabs), and a toolbar that steps aside while you read (phone).
 - **Save a page for offline reading** (phone): one file in Downloads/ODM/Pages.
 
 ### After the download
 - **Checksums** (MD5, SHA-1, SHA-256, SHA-512), **VirusTotal** lookup, **APK info** (package, version, signer), optional auto-unzip and a Windows Defender scan.
 - **ZIP peek**: see what is inside an archive before downloading it all.
 - **Preview** (PC): a picture, the first lines of a text file, or the contents of a zip or APK, from the right-click menu.
-- **Tags** and search, **duplicate finder** and a **command palette** (Ctrl+K) on PC.
+- **Tags**, and search by name, tag or words inside files, on both; **duplicate finder** and a **command palette** (Ctrl+K) on PC.
 
 ### Made to be comfortable
 - **Phone**: swipe a row right to pause or resume, left to remove; home-screen widget with Paste link; lock the app with your screen lock; Live Updates in the status bar on Android 16.
@@ -127,6 +128,20 @@ Get the latest version from the [releases page](https://github.com/RDK456/open-d
 
 The Windows installer needs no administrator rights. For a silent install:
 `msiexec /i ODM-<version>.msi /qn`
+
+### "Windows protected your PC"
+
+Windows shows this for apps without a paid signing certificate, which ODM does not have.
+Choose **More info**, then **Run anyway**.
+
+To check first that your download is the file published here, compare its SHA-256 with
+`SHA256SUMS.txt` on the [release page](https://github.com/RDK456/open-download-manager/releases/latest):
+
+```powershell
+Get-FileHash .\ODM-<version>.msi
+```
+
+Android may ask to allow installs from your browser; the APK is signed with the same key every release.
 
 ## Build from source
 

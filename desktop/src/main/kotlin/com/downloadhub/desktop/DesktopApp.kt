@@ -597,12 +597,13 @@ fun SettingsDialog(
                             }
                             SectionHeading("Control from your phone")
                             TickRow(
-                                "Allow phones on this Wi-Fi to watch and control downloads",
+                                "Allow phones on this Wi-Fi to control downloads and exchange files",
                                 settings.remoteEnabled,
                                 detail = if (settings.remoteEnabled) {
                                     val host = RemoteServer.lanAddress() ?: "this PC's address"
                                     "On your phone open http://$host:${RemoteServer.activePort.takeIf { it > 0 } ?: RemoteServer.PORT} " +
-                                        "and enter the PIN below. It can pause, resume and add; it cannot delete."
+                                        "and enter the PIN below, or use Settings > Your PC in the ODM app. It can pause, resume, add, " +
+                                        "fetch finished files and send files here; it cannot delete."
                                 } else {
                                     "Off. Only devices on your local network can connect, and only with the PIN."
                                 },
@@ -1047,6 +1048,7 @@ internal fun revealInFolder(path: String?): Boolean {
     // opening, so this does not give up when the file itself is gone.
     val folder = file.parentFile ?: return false
     if (!folder.isDirectory) return false
+    if (!Os.windows) return Os.xdgOpen(folder)
     val explorer = File("C:/Windows/explorer.exe")
     if (!explorer.isFile) return false
     return runCatching {

@@ -89,6 +89,17 @@ object FinishAction {
     /** Carries the choice out. Exit is the caller's, since it owns the window. */
     fun perform(choice: Choice, downloadDir: java.io.File? = null) {
         runCatching {
+            if (!Os.windows) {
+                when (choice) {
+                    Choice.SLEEP -> ProcessBuilder("systemctl", "suspend").start()
+                    Choice.HIBERNATE -> ProcessBuilder("systemctl", "hibernate").start()
+                    Choice.LOCK -> ProcessBuilder("loginctl", "lock-session").start()
+                    Choice.OPEN_FOLDER -> downloadDir?.let(Os::xdgOpen)
+                    Choice.SHUTDOWN -> ProcessBuilder("systemctl", "poweroff").start()
+                    else -> Unit
+                }
+                return@runCatching
+            }
             when (choice) {
                 Choice.SLEEP -> ProcessBuilder("rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0").start()
                 Choice.HIBERNATE -> ProcessBuilder("shutdown", "/h").start()

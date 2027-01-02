@@ -11,8 +11,8 @@ permissions:
 
 jobs:
   deb:
-    # The oldest runner, so the package also runs on older systems.
-    runs-on: ubuntu-22.04
+    # The torrent library needs glibc 2.38, which Ubuntu 24.04 is the first LTS to have.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

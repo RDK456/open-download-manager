@@ -54,11 +54,11 @@ class TorrentEngineTest {
     fun theNativeLibraryIsOnTheTestClasspath() {
         // Guards the build: if the Windows native is dropped from the test
         // classpath, torrents silently stop working on the build machine.
-        val resource = "lib/x86_64/libtorrent4j.dll"
+        val resource = "lib/x86_64/libtorrent4j." + if (System.getProperty("os.name").startsWith("Windows")) "dll" else "so"
         val stream = TorrentEngineTest::class.java.classLoader?.getResourceAsStream(resource)
         assertNotNull(
             "$resource is missing from the test classpath; " +
-                ":core needs libtorrent4j-windows as a test dependency",
+                ":core needs this system's libtorrent4j as a test dependency",
             stream
         )
         stream!!.close()

@@ -28,6 +28,7 @@ class CategoryRulesTest {
 
     @Test
     fun foldersAreRelativeToTheDownloadFolderUnlessAbsolute() {
+        org.junit.Assume.assumeTrue("the rule under test names a drive", System.getProperty("os.name").startsWith("Windows"))
         val root = File("C:/Downloads")
         assertEquals(File(root, "Movies"), CategoryRules.folderFor(rules[0], root))
         assertEquals(File("D:/Library/Books"), CategoryRules.folderFor(rules[1], root))

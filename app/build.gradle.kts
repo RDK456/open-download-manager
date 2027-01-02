@@ -33,8 +33,8 @@ android {
         applicationId = "com.opendownloadmanager.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 102
-        versionName = "2.2.50"
+        versionCode = 103
+        versionName = "2.2.51"
 
         // Single source of truth for the About page and the in-app updater.
         buildConfigField("String", "GITHUB_OWNER", "\"RDK456\"")

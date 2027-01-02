@@ -123,11 +123,15 @@ Get the latest version from the [releases page](https://github.com/RDK456/open-d
 |---|---|
 | Android | `ODM-<version>.apk` (or the `arm64-v8a` / `x86_64` build for a smaller download) |
 | Windows | `ODM-<version>.msi`, or the `-portable.zip` to run without installing |
+| Linux (beta) | `ODM-<version>-linux-amd64.deb`, for Ubuntu 24.04, Debian 13 or newer |
 | Chrome / Edge | `ODM-extension-chrome-<version>.zip` |
 | Firefox | `ODM-extension-firefox-<version>.xpi` |
 
 The Windows installer needs no administrator rights. For a silent install:
 `msiexec /i ODM-<version>.msi /qn`
+
+On Linux, install it with `sudo apt install ./ODM-<version>-linux-amd64.deb`, and `sudo apt install ffmpeg` to join
+high-quality video with its sound. Telegram and starting at login are not in the Linux version yet.
 
 ### "Windows protected your PC"
 

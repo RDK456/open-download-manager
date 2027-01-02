@@ -34,6 +34,8 @@ jobs:
           sh gradlew :core:test :desktop:packageDeb --no-daemon --console=plain
       - name: Install and start it
         run: |
+          # Any desktop has this folder; this machine has no desktop, and the menu entry needs it.
+          sudo mkdir -p /usr/share/desktop-directories
           sudo apt-get install -y ./desktop/build/compose/binaries/main/deb/*.deb
           app=$(dpkg -L open-download-manager | grep '/bin/' | grep -v '\.so' | head -1)
           Xvfb :9 -screen 0 1400x900x24 &

@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   deb:
@@ -19,6 +20,14 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - name: Get the Telegram library's Java classes, built by tdlib.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tdlib.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name tdlib-windows --dir "$RUNNER_TEMP/tdlib"
+          mkdir -p tdlib/java/org/drinkless/tdlib
+          cp "$RUNNER_TEMP"/tdlib/java/org/drinkless/tdlib/*.java tdlib/java/org/drinkless/tdlib/
       - name: Test and package
         run: |
           sudo apt-get update && sudo apt-get install -y fakeroot xvfb imagemagick ffmpeg

@@ -29,7 +29,7 @@ dependencies {
     // tests could not exercise libtorrent at all. Putting the Windows native on the
     // *test* classpath only lets the shared engine be verified on the build machine
     // while production stays free of any platform binding.
-    testRuntimeOnly("org.libtorrent4j:libtorrent4j-windows:2.1.0-39")
+    testRuntimeOnly("org.libtorrent4j:libtorrent4j-${if (System.getProperty("os.name").startsWith("Windows")) "windows" else "linux"}:2.1.0-39")
 }
 
 tasks.withType<Test> {
